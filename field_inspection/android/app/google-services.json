@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "67216139366",
+    "project_id": "field-inspection-22ea5",
+    "storage_bucket": "field-inspection-22ea5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:67216139366:android:3fdfea58e39f54f1edf9a7",
+        "android_client_info": {
+          "package_name": "com.yourcompany.field_inspection"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "67216139366-uf193spolnf893fqortkio1guidfmr6d.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAH_KS9UyMa6H1Q8vWNLdS6li4xOCopcEY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "67216139366-uf193spolnf893fqortkio1guidfmr6d.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "67216139366-h2ufii60uh40dimll4i955fe50dbvb86.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.zhengann.fieldInspection",
+                "app_store_id": "975160087"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

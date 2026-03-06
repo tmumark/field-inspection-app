@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>現場紀錄 — 管理後台</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f5f4f0;
+  --surface:#ffffff;
+  --border:#e2e0da;
+  --border2:#ccc9c0;
+  --accent:#c8531a;
+  --accent2:#e8681f;
+  --text:#1a1816;
+  --text2:#6b6560;
+  --text3:#9c9690;
+  --green:#2a7a3b;
+  --green-bg:#eef6f0;
+  --yellow:#b07a10;
+  --yellow-bg:#fdf6e3;
+  --red:#c0392b;
+  --red-bg:#fdf0ee;
+  --blue:#1a5fa8;
+  --blue-bg:#eef3fb;
+  --sidebar:240px;
+}
+body{font-family:'Noto Sans TC',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;font-size:14px;}
+
+/* SIDEBAR */
+.sidebar{width:var(--sidebar);background:var(--text);flex-shrink:0;display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:100;}
+.sidebar-logo{padding:24px 20px 20px;border-bottom:1px solid rgba(255,255,255,.1);}
+.logo-mark{font-size:11px;font-family:'JetBrains Mono',monospace;color:rgba(255,255,255,.4);letter-spacing:.15em;margin-bottom:4px;}
+.logo-name{font-size:16px;font-weight:900;color:#fff;letter-spacing:-.01em;}
+.logo-name span{color:var(--accent2);}
+.sidebar-nav{flex:1;padding:16px 12px;overflow-y:auto;}
+.nav-section{font-size:10px;font-family:'JetBrains Mono',monospace;color:rgba(255,255,255,.3);letter-spacing:.12em;text-transform:uppercase;padding:12px 8px 6px;margin-top:8px;}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer;color:rgba(255,255,255,.65);font-size:13px;font-weight:500;transition:all .15s;margin-bottom:2px;}
+.nav-item:hover{background:rgba(255,255,255,.08);color:#fff;}
+.nav-item.active{background:var(--accent);color:#fff;font-weight:700;}
+.nav-item .ic{font-size:16px;width:20px;text-align:center;flex-shrink:0;}
+.nav-badge{margin-left:auto;background:var(--accent2);color:#fff;font-size:10px;font-weight:700;padding:1px 7px;border-radius:10px;font-family:'JetBrains Mono',monospace;}
+.sidebar-footer{padding:16px 12px;border-top:1px solid rgba(255,255,255,.08);}
+.user-row{display:flex;align-items:center;gap:10px;}
+.user-avatar{width:32px;height:32px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;color:#fff;flex-shrink:0;}
+.user-info{flex:1;min-width:0;}
+.user-name{font-size:12px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.user-role{font-size:10px;color:rgba(255,255,255,.4);font-family:'JetBrains Mono',monospace;}
+
+/* MAIN */
+.main{margin-left:var(--sidebar);flex:1;min-height:100vh;display:flex;flex-direction:column;}
+.topbar{height:56px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 28px;gap:16px;position:sticky;top:0;z-index:50;}
+.page-title{font-size:16px;font-weight:900;flex:1;}
+.topbar-actions{display:flex;align-items:center;gap:10px;}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;border:none;font-family:'Noto Sans TC',sans-serif;transition:all .15s;white-space:nowrap;}
+.btn-primary{background:var(--accent);color:#fff;}
+.btn-primary:hover{background:var(--accent2);}
+.btn-secondary{background:var(--surface);border:1.5px solid var(--border2);color:var(--text2);}
+.btn-secondary:hover{border-color:var(--accent);color:var(--accent);}
+.content{padding:24px 28px;flex:1;}
+
+/* STATS ROW */
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px;}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;}
+.stat-label{font-size:11px;color:var(--text3);font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;}
+.stat-value{font-size:28px;font-weight:900;font-family:'JetBrains Mono',monospace;color:var(--text);line-height:1;}
+.stat-sub{font-size:11px;color:var(--text3);margin-top:5px;}
+.stat-card.hi .stat-value{color:var(--accent);}
+
+/* FILTERS */
+.filter-row{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap;}
+.filter-select{background:var(--surface);border:1.5px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;color:var(--text);font-family:'Noto Sans TC',sans-serif;cursor:pointer;outline:none;}
+.filter-select:focus{border-color:var(--accent);}
+.search-box{display:flex;align-items:center;gap:8px;background:var(--surface);border:1.5px solid var(--border);border-radius:8px;padding:7px 12px;flex:1;max-width:280px;}
+.search-box input{background:transparent;border:none;outline:none;font-size:13px;color:var(--text);font-family:'Noto Sans TC',sans-serif;width:100%;}
+.search-box input::placeholder{color:var(--text3);}
+
+/* TABLE */
+.table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+table{width:100%;border-collapse:collapse;}
+thead{background:var(--bg);}
+th{padding:10px 14px;text-align:left;font-size:11px;font-weight:700;color:var(--text3);font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;border-bottom:1px solid var(--border);white-space:nowrap;}
+td{padding:12px 14px;border-bottom:1px solid var(--border);vertical-align:middle;}
+tr:last-child td{border-bottom:none;}
+tr{cursor:pointer;transition:background .1s;}
+tr:hover td{background:rgba(200,83,26,.03);}
+.case-id{font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--accent);background:rgba(200,83,26,.08);border:1px solid rgba(200,83,26,.15);border-radius:5px;padding:2px 7px;white-space:nowrap;}
+.case-name{font-size:14px;font-weight:700;margin-bottom:2px;}
+.case-meta{font-size:11px;color:var(--text3);}
+.assignee{display:flex;align-items:center;gap:7px;}
+.av{width:26px;height:26px;border-radius:7px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#fff;flex-shrink:0;}
+.av.b{background:#2a5fa8;}
+.av.c{background:#2a7a3b;}
+.av.d{background:#7a3b8a;}
+.av.e{background:#b07a10;}
+.status-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700;}
+.status-pill.done{background:var(--green-bg);color:var(--green);}
+.status-pill.wip{background:var(--yellow-bg);color:var(--yellow);}
+.status-pill.pending{background:var(--blue-bg);color:var(--blue);}
+.status-pill.new{background:rgba(200,83,26,.08);color:var(--accent);}
+.prog-mini{display:flex;align-items:center;gap:8px;}
+.prog-track{flex:1;height:5px;background:var(--border);border-radius:3px;overflow:hidden;min-width:60px;}
+.prog-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--accent),var(--accent2));}
+.prog-fill.full{background:linear-gradient(90deg,var(--green),#3da852);}
+.prog-num{font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text3);white-space:nowrap;}
+.date-cell{font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--text2);}
+
+/* MODAL */
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(3px);z-index:200;display:none;align-items:center;justify-content:center;}
+.modal-backdrop.vis{display:flex;}
+.modal{background:var(--surface);border-radius:16px;width:560px;max-width:94vw;max-height:90vh;overflow-y:auto;box-shadow:0 24px 60px rgba(0,0,0,.2);}
+.modal-header{padding:20px 24px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;}
+.modal-title{font-size:17px;font-weight:900;flex:1;}
+.modal-close{width:32px;height:32px;background:var(--bg);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;color:var(--text3);flex-shrink:0;}
+.modal-close:hover{border-color:var(--accent);color:var(--accent);}
+.modal-body{padding:20px 24px;}
+.modal-footer{padding:16px 24px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px;}
+.form-row{margin-bottom:16px;}
+.form-row.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.form-row.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+.form-label{font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.08em;font-family:'JetBrains Mono',monospace;margin-bottom:6px;display:block;}
+.form-input{width:100%;background:var(--bg);border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;font-size:14px;color:var(--text);font-family:'Noto Sans TC',sans-serif;outline:none;transition:border-color .15s;}
+.form-input:focus{border-color:var(--accent);}
+textarea.form-input{resize:vertical;min-height:80px;}
+select.form-input{cursor:pointer;}
+.form-section{font-size:12px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.1em;font-family:'JetBrains Mono',monospace;padding:12px 0 8px;border-top:1px solid var(--border);margin-top:8px;margin-bottom:4px;}
+
+/* CASE DETAIL PANEL */
+.detail-panel{position:fixed;top:0;right:0;bottom:0;width:480px;background:var(--surface);border-left:1px solid var(--border);z-index:150;transform:translateX(100%);transition:transform .3s cubic-bezier(.25,.8,.25,1);overflow-y:auto;}
+.detail-panel.open{transform:translateX(0);}
+.detail-header{padding:20px 24px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;gap:12px;position:sticky;top:0;background:var(--surface);z-index:10;}
+.detail-close{width:32px;height:32px;background:var(--bg);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;color:var(--text3);flex-shrink:0;margin-top:2px;}
+.detail-body{padding:20px 24px;}
+.detail-section{margin-bottom:20px;}
+.detail-section-title{font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.1em;font-family:'JetBrains Mono',monospace;margin-bottom:10px;}
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.info-item{background:var(--bg);border-radius:8px;padding:10px 12px;}
+.info-item-label{font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:3px;}
+.info-item-value{font-size:13px;font-weight:700;color:var(--text);}
+.info-item.full{grid-column:1/-1;}
+.prog-card{background:var(--bg);border-radius:10px;padding:14px 16px;margin-bottom:8px;}
+.prog-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
+.prog-card-name{font-size:13px;font-weight:700;}
+.prog-card-count{font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text3);}
+.prog-card-bar{height:6px;background:var(--border);border-radius:3px;overflow:hidden;}
+.prog-card-fill{height:100%;border-radius:3px;}
+.upload-status{display:flex;align-items:center;gap:8px;background:var(--green-bg);border:1px solid rgba(42,122,59,.2);border-radius:8px;padding:10px 14px;font-size:12px;color:var(--green);font-weight:700;}
+.upload-status.pending{background:var(--yellow-bg);border-color:rgba(176,122,16,.2);color:var(--yellow);}
+
+/* PANEL OVERLAY */
+.panel-overlay{position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:140;display:none;}
+.panel-overlay.vis{display:block;}
+
+/* PAGE SECTIONS */
+.page{display:none;}
+.page.active{display:block;}
+
+/* ACCOUNT PAGE */
+.account-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
+.account-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;}
+.account-top{display:flex;align-items:center;gap:12px;margin-bottom:12px;}
+.account-av{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:900;color:#fff;flex-shrink:0;}
+.account-name{font-size:14px;font-weight:700;}
+.account-email{font-size:11px;color:var(--text3);font-family:'JetBrains Mono',monospace;}
+.account-footer{display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--border);}
+.tag{font-size:10px;padding:2px 8px;border-radius:5px;font-weight:700;font-family:'JetBrains Mono',monospace;}
+.tag.active{background:var(--green-bg);color:var(--green);}
+.tag.admin{background:rgba(200,83,26,.08);color:var(--accent);}
+.icon-btn{width:28px;height:28px;background:var(--bg);border:1px solid var(--border);border-radius:7px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:13px;color:var(--text3);transition:all .15s;}
+.icon-btn:hover{border-color:var(--accent);color:var(--accent);}
+
+/* DEFECT MGR */
+.defect-tree{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+.defect-top{padding:14px 16px;background:var(--bg);border-bottom:1px solid var(--border);font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:space-between;}
+.defect-l1{border-bottom:1px solid var(--border);}
+.defect-l1:last-child{border-bottom:none;}
+.defect-l1-hdr{padding:12px 16px;display:flex;align-items:center;gap:10px;cursor:pointer;transition:background .1s;}
+.defect-l1-hdr:hover{background:rgba(200,83,26,.03);}
+.defect-l1-arrow{font-size:10px;color:var(--text3);transition:transform .2s;width:14px;}
+.defect-l1-arrow.open{transform:rotate(90deg);}
+.defect-l1-name{font-size:14px;font-weight:700;flex:1;}
+.defect-l1-cnt{font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text3);}
+.defect-l2{display:none;background:var(--bg);padding:6px 16px 6px 40px;}
+.defect-l2.open{display:block;}
+.defect-l2-item{padding:7px 10px;display:flex;align-items:center;gap:8px;border-radius:7px;cursor:pointer;}
+.defect-l2-item:hover{background:rgba(200,83,26,.06);}
+.defect-l2-name{font-size:13px;flex:1;}
+.defect-l3{padding-left:20px;}
+.defect-l3-item{padding:5px 10px;display:flex;align-items:center;gap:8px;border-radius:6px;font-size:12px;color:var(--text2);cursor:pointer;}
+.defect-l3-item:hover{background:rgba(200,83,26,.06);color:var(--text);}
+
+/* EMPTY */
+.empty{text-align:center;padding:48px 24px;color:var(--text3);}
+.empty-icon{font-size:40px;margin-bottom:12px;}
+.empty-text{font-size:14px;}
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">FIELD INSPECTION</div>
+    <div class="logo-name">現場<span>紀錄</span></div>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-section">主要功能</div>
+    <div class="nav-item active" onclick="showPage('cases')">
+      <span class="ic">📋</span>案件管理
+      <span class="nav-badge">8</span>
+    </div>
+    <div class="nav-item" onclick="showPage('accounts')">
+      <span class="ic">👥</span>外勤人員
+    </div>
+    <div class="nav-section">設定</div>
+    <div class="nav-item" onclick="showPage('defects')">
+      <span class="ic">⚠️</span>缺失選單管理
+    </div>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="user-row">
+      <div class="user-avatar">管</div>
+      <div class="user-info">
+        <div class="user-name">管理者</div>
+        <div class="user-role">admin</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="topbar">
+    <div class="page-title" id="pageTitle">案件管理</div>
+    <div class="topbar-actions">
+      <button class="btn btn-secondary" onclick="openNewCase()">＋ 新增案件</button>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- CASES PAGE -->
+    <div class="page active" id="page-cases">
+      <div class="stats-row">
+        <div class="stat-card hi">
+          <div class="stat-label">進行中</div>
+          <div class="stat-value">5</div>
+          <div class="stat-sub">本月案件</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">已完成</div>
+          <div class="stat-value">12</div>
+          <div class="stat-sub">本月累計</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">待指派</div>
+          <div class="stat-value">3</div>
+          <div class="stat-sub">尚未指派外勤</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">照片總數</div>
+          <div class="stat-value">847</div>
+          <div class="stat-sub">本月已上傳</div>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <div class="search-box">
+          <span style="color:var(--text3);font-size:14px;">🔍</span>
+          <input placeholder="搜尋案件名稱、案號…" />
+        </div>
+        <select class="filter-select">
+          <option>全部狀態</option>
+          <option>進行中</option>
+          <option>已完成</option>
+          <option>待指派</option>
+        </select>
+        <select class="filter-select">
+          <option>全部外勤</option>
+          <option>張大哥</option>
+          <option>游阿浩</option>
+          <option>陳安迪</option>
+          <option>吳多多</option>
+        </select>
+        <select class="filter-select">
+          <option>2026年3月</option>
+          <option>2026年2月</option>
+          <option>2026年1月</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>案號</th>
+              <th>案件名稱</th>
+              <th>檢查日期</th>
+              <th>指派人員</th>
+              <th>拍攝進度</th>
+              <th>上傳狀態</th>
+              <th>狀態</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr onclick="openDetail('a')">
+              <td><span class="case-id">17-0291699</span></td>
+              <td>
+                <div class="case-name">臺北市立聯合醫院陽明院區</div>
+                <div class="case-meta">士林區 雨聲街105號</div>
+              </td>
+              <td class="date-cell">2026-03-05<br><span style="color:var(--text3);">09:00</span></td>
+              <td>
+                <div class="assignee">
+                  <div class="av">張</div>
+                  <span style="font-size:13px;">張大哥</span>
+                </div>
+              </td>
+              <td>
+                <div class="prog-mini">
+                  <div class="prog-track"><div class="prog-fill" style="width:72%"></div></div>
+                  <span class="prog-num">13/18</span>
+                </div>
+              </td>
+              <td><span style="font-size:12px;color:var(--green);">✓ 已同步</span></td>
+              <td><span class="status-pill wip">● 進行中</span></td>
+            </tr>
+            <tr onclick="openDetail('b')">
+              <td><span class="case-id">10-2650114</span></td>
+              <td>
+                <div class="case-name">峨眉大廈管理委員會</div>
+                <div class="case-meta">萬華區 峨眉街62號</div>
+              </td>
+              <td class="date-cell">2026-03-05<br><span style="color:var(--text3);">10:30</span></td>
+              <td>
+                <div class="assignee">
+                  <div class="av">張</div>
+                  <span style="font-size:13px;">張大哥</span>
+                </div>
+              </td>
+              <td>
+                <div class="prog-mini">
+                  <div class="prog-track"><div class="prog-fill" style="width:45%"></div></div>
+                  <span class="prog-num">8/18</span>
+                </div>
+              </td>
+              <td><span style="font-size:12px;color:var(--yellow);">⟳ 同步中</span></td>
+              <td><span class="status-pill wip">● 進行中</span></td>
+            </tr>
+            <tr onclick="openDetail('c')">
+              <td><span class="case-id">08-3590112</span></td>
+              <td>
+                <div class="case-name">板橋新都市社區管理委員會</div>
+                <div class="case-meta">板橋區 篤行路二段161巷</div>
+              </td>
+              <td class="date-cell">2026-03-04<br><span style="color:var(--text3);">10:00</span></td>
+              <td>
+                <div class="assignee">
+                  <div class="av b">游</div>
+                  <span style="font-size:13px;">游阿浩</span>
+                </div>
+              </td>
+              <td>
+                <div class="prog-mini">
+                  <div class="prog-track"><div class="prog-fill full" style="width:100%"></div></div>
+                  <span class="prog-num">22/22</span>
+                </div>
+              </td>
+              <td><span style="font-size:12px;color:var(--green);">✓ 已同步</span></td>
+              <td><span class="status-pill done">✓ 已完成</span></td>
+            </tr>
+            <tr onclick="openDetail('d')">
+              <td><span class="case-id">17-0290599</span></td>
+              <td>
+                <div class="case-name">臺北市立聯合醫院仁愛院區</div>
+                <div class="case-meta">大安區 仁愛路四段10號</div>
+              </td>
+              <td class="date-cell">2026-03-06<br><span style="color:var(--text3);">10:00</span></td>
+              <td>
+                <div class="assignee">
+                  <div class="av c">陳</div>
+                  <span style="font-size:13px;">陳安迪</span>
+                </div>
+              </td>
+              <td>
+                <div class="prog-mini">
+                  <div class="prog-track"><div class="prog-fill" style="width:0%"></div></div>
+                  <span class="prog-num">0/20</span>
+                </div>
+              </td>
+              <td><span style="font-size:12px;color:var(--text3);">— 未開始</span></td>
+              <td><span class="status-pill pending">◎ 待出發</span></td>
+            </tr>
+            <tr onclick="openDetail('e')">
+              <td><span class="case-id">05-0563492</span></td>
+              <td>
+                <div class="case-name">台灣電力公司台北供電區</div>
+                <div class="case-meta">大安區 光復南路678號</div>
+              </td>
+              <td class="date-cell">2026-03-07<br><span style="color:var(--text3);">11:40</span></td>
+              <td>
+                <div class="assignee">
+                  <div class="av d">吳</div>
+                  <span style="font-size:13px;">吳多多</span>
+                </div>
+              </td>
+              <td>
+                <div class="prog-mini">
+                  <div class="prog-track"><div class="prog-fill" style="width:0%"></div></div>
+                  <span class="prog-num">0/16</span>
+                </div>
+              </td>
+              <td><span style="font-size:12px;color:var(--text3);">— 未開始</span></td>
+              <td><span class="status-pill pending">◎ 待出發</span></td>
+            </tr>
+            <tr onclick="openDetail('f')">
+              <td><span class="case-id">04-1588714</span></td>
+              <td>
+                <div class="case-name">中華郵政北臺灣郵件作業中心</div>
+                <div class="case-meta">大安區 金山南路2段55號</div>
+              </td>
+              <td class="date-cell">2026-03-10<br><span style="color:var(--text3);">09:00</span></td>
+              <td>
+                <div class="assignee" style="color:var(--text3);font-size:12px;">
+                  — 未指派
+                </div>
+              </td>
+              <td>
+                <div class="prog-mini">
+                  <div class="prog-track"><div class="prog-fill" style="width:0%"></div></div>
+                  <span class="prog-num">0/?</span>
+                </div>
+              </td>
+              <td><span style="font-size:12px;color:var(--text3);">—</span></td>
+              <td><span class="status-pill new">! 未指派</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ACCOUNTS PAGE -->
+    <div class="page" id="page-accounts">
+      <div style="display:flex;justify-content:flex-end;margin-bottom:16px;">
+        <button class="btn btn-primary" onclick="openNewAccount()">＋ 新增人員</button>
+      </div>
+      <div class="account-grid">
+        <div class="account-card">
+          <div class="account-top">
+            <div class="account-av" style="background:var(--accent);">張</div>
+            <div>
+              <div class="account-name">張大哥</div>
+              <div class="account-email">chang@company.com</div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">本月完成 <strong style="color:var(--text);">8</strong> 件 · 進行中 <strong style="color:var(--accent);">2</strong> 件</div>
+          <div class="account-footer">
+            <span class="tag active">● 使用中</span>
+            <div style="display:flex;gap:6px;">
+              <div class="icon-btn">✏️</div>
+              <div class="icon-btn">🔑</div>
+            </div>
+          </div>
+        </div>
+        <div class="account-card">
+          <div class="account-top">
+            <div class="account-av" style="background:#2a5fa8;">游</div>
+            <div>
+              <div class="account-name">游阿浩</div>
+              <div class="account-email">yu@company.com</div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">本月完成 <strong style="color:var(--text);">5</strong> 件 · 進行中 <strong style="color:var(--accent);">1</strong> 件</div>
+          <div class="account-footer">
+            <span class="tag active">● 使用中</span>
+            <div style="display:flex;gap:6px;">
+              <div class="icon-btn">✏️</div>
+              <div class="icon-btn">🔑</div>
+            </div>
+          </div>
+        </div>
+        <div class="account-card">
+          <div class="account-top">
+            <div class="account-av" style="background:#2a7a3b;">陳</div>
+            <div>
+              <div class="account-name">陳安迪</div>
+              <div class="account-email">chen@company.com</div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">本月完成 <strong style="color:var(--text);">3</strong> 件 · 進行中 <strong style="color:var(--accent);">1</strong> 件</div>
+          <div class="account-footer">
+            <span class="tag active">● 使用中</span>
+            <div style="display:flex;gap:6px;">
+              <div class="icon-btn">✏️</div>
+              <div class="icon-btn">🔑</div>
+            </div>
+          </div>
+        </div>
+        <div class="account-card">
+          <div class="account-top">
+            <div class="account-av" style="background:#7a3b8a;">吳</div>
+            <div>
+              <div class="account-name">吳多多</div>
+              <div class="account-email">wu@company.com</div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">本月完成 <strong style="color:var(--text);">4</strong> 件 · 進行中 <strong style="color:var(--accent);">1</strong> 件</div>
+          <div class="account-footer">
+            <span class="tag active">● 使用中</span>
+            <div style="display:flex;gap:6px;">
+              <div class="icon-btn">✏️</div>
+              <div class="icon-btn">🔑</div>
+            </div>
+          </div>
+        </div>
+        <div class="account-card">
+          <div class="account-top">
+            <div class="account-av" style="background:#b07a10;">許</div>
+            <div>
+              <div class="account-name">許竣棋</div>
+              <div class="account-email">hsu@company.com</div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">本月完成 <strong style="color:var(--text);">2</strong> 件 · 進行中 <strong style="color:var(--accent);">0</strong> 件</div>
+          <div class="account-footer">
+            <span class="tag active">● 使用中</span>
+            <div style="display:flex;gap:6px;">
+              <div class="icon-btn">✏️</div>
+              <div class="icon-btn">🔑</div>
+            </div>
+          </div>
+        </div>
+        <div class="account-card" style="opacity:.55;">
+          <div class="account-top">
+            <div class="account-av" style="background:#888;">林</div>
+            <div>
+              <div class="account-name">林副總</div>
+              <div class="account-email">lin@company.com</div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">本月完成 <strong>0</strong> 件 · 停用中</div>
+          <div class="account-footer">
+            <span class="tag" style="background:#f0f0f0;color:#888;">○ 停用</span>
+            <div style="display:flex;gap:6px;">
+              <div class="icon-btn">✏️</div>
+              <div class="icon-btn">🔑</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DEFECTS PAGE -->
+    <div class="page" id="page-defects">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <div style="font-size:13px;color:var(--text2);">外勤 App 中的缺失選單，點選類別可展開子項目</div>
+        <button class="btn btn-primary">＋ 新增類別</button>
+      </div>
+      <div class="defect-tree">
+        <div class="defect-top">
+          <span>H2 類 — 一般建築物</span>
+          <span style="font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text3);">4 大類 · 12 子項</span>
+        </div>
+        <div class="defect-l1">
+          <div class="defect-l1-hdr" onclick="toggleDefect(this)">
+            <span class="defect-l1-arrow">▶</span>
+            <span class="defect-l1-name">與竣工圖不相符</span>
+            <span class="defect-l1-cnt">1 子項</span>
+            <div class="icon-btn" style="margin-left:8px;" onclick="event.stopPropagation()">＋</div>
+          </div>
+          <div class="defect-l2">
+            <div class="defect-l2-item">
+              <span style="font-size:12px;color:var(--text3);">└</span>
+              <span class="defect-l2-name">（直接選此類）</span>
+              <div class="icon-btn">✏️</div>
+            </div>
+          </div>
+        </div>
+        <div class="defect-l1">
+          <div class="defect-l1-hdr" onclick="toggleDefect(this)">
+            <span class="defect-l1-arrow open">▶</span>
+            <span class="defect-l1-name">避難層出入口</span>
+            <span class="defect-l1-cnt">3 子項</span>
+            <div class="icon-btn" style="margin-left:8px;" onclick="event.stopPropagation()">＋</div>
+          </div>
+          <div class="defect-l2 open">
+            <div class="defect-l2-item"><span style="font-size:12px;color:var(--text3);">└</span><span class="defect-l2-name">尺寸不符</span><div class="icon-btn">✏️</div></div>
+            <div class="defect-l2-item"><span style="font-size:12px;color:var(--text3);">└</span><span class="defect-l2-name">阻塞</span><div class="icon-btn">✏️</div></div>
+            <div class="defect-l2-item"><span style="font-size:12px;color:var(--text3);">└</span><span class="defect-l2-name">應設而未設防火門</span><div class="icon-btn">✏️</div></div>
+            <div class="defect-l2-item"><span style="font-size:12px;color:var(--text3);">└</span><span class="defect-l2-name">應外開而未外開</span><div class="icon-btn">✏️</div></div>
+          </div>
+        </div>
+        <div class="defect-l1">
+          <div class="defect-l1-hdr" onclick="toggleDefect(this)">
+            <span class="defect-l1-arrow open">▶</span>
+            <span class="defect-l1-name">安全梯</span>
+            <span class="defect-l1-cnt">3 子項（含第三層）</span>
+            <div class="icon-btn" style="margin-left:8px;" onclick="event.stopPropagation()">＋</div>
+          </div>
+          <div class="defect-l2 open">
+            <div class="defect-l2-item" onclick="toggleL3(this)">
+              <span style="font-size:12px;color:var(--text3);">└</span>
+              <span class="defect-l2-name">🔽 防火門</span>
+              <div class="icon-btn" onclick="event.stopPropagation()">✏️</div>
+            </div>
+            <div class="defect-l3" id="l3-1" style="display:block;">
+              <div class="defect-l3-item"><span style="color:var(--text3);">└</span>&ensp;損壞<div style="margin-left:auto;" class="icon-btn">✏️</div></div>
+              <div class="defect-l3-item"><span style="color:var(--text3);">└</span>&ensp;遭拆除<div style="margin-left:auto;" class="icon-btn">✏️</div></div>
+              <div class="defect-l3-item"><span style="color:var(--text3);">└</span>&ensp;門弓器損壞<div style="margin-left:auto;" class="icon-btn">✏️</div></div>
+              <div class="defect-l3-item"><span style="color:var(--text3);">└</span>&ensp;未安裝門弓器<div style="margin-left:auto;" class="icon-btn">✏️</div></div>
+              <div class="defect-l3-item"><span style="color:var(--text3);">└</span>&ensp;設門檻<div style="margin-left:auto;" class="icon-btn">✏️</div></div>
+            </div>
+            <div class="defect-l2-item"><span style="font-size:12px;color:var(--text3);">└</span><span class="defect-l2-name">防火區劃破壞</span><div class="icon-btn">✏️</div></div>
+            <div class="defect-l2-item"><span style="font-size:12px;color:var(--text3);">└</span><span class="defect-l2-name">戶外安全梯開口封閉</span><div class="icon-btn">✏️</div></div>
+          </div>
+        </div>
+        <div class="defect-l1">
+          <div class="defect-l1-hdr" onclick="toggleDefect(this)">
+            <span class="defect-l1-arrow">▶</span>
+            <span class="defect-l1-name">直通樓梯</span>
+            <span class="defect-l1-cnt">4 子項</span>
+            <div class="icon-btn" style="margin-left:8px;" onclick="event.stopPropagation()">＋</div>
+          </div>
+          <div class="defect-l2">
+            <div class="defect-l2-item"><span style="font-size:12px;color:var(--text3);">└</span><span class="defect-l2-name">尺寸不符</span><div class="icon-btn">✏️</div></div>
+            <div class="defect-l2-item"><span style="font-size:12px;color:var(--text3);">└</span><span class="defect-l2-name">阻塞</span><div class="icon-btn">✏️</div></div>
+            <div class="defect-l2-item"><span style="font-size:12px;color:var(--text3);">└</span><span class="defect-l2-name">私設門扇與樓梯迴轉半徑相交</span><div class="icon-btn">✏️</div></div>
+            <div class="defect-l2-item"><span style="font-size:12px;color:var(--text3);">└</span><span class="defect-l2-name">拆除或封閉</span><div class="icon-btn">✏️</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- CASE DETAIL PANEL -->
+<div class="panel-overlay" id="panelOverlay" onclick="closeDetail()"></div>
+<div class="detail-panel" id="detailPanel">
+  <div class="detail-header">
+    <div style="flex:1;">
+      <div style="font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--accent);margin-bottom:4px;" id="dCaseId">17-0291699</div>
+      <div style="font-size:16px;font-weight:900;" id="dCaseName">臺北市立聯合醫院陽明院區</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:2px;" id="dCaseAddr">士林區 雨聲街105號</div>
+    </div>
+    <div class="detail-close" onclick="closeDetail()">✕</div>
+  </div>
+  <div class="detail-body">
+    <div class="detail-section">
+      <div class="detail-section-title">案件資訊</div>
+      <div class="info-grid">
+        <div class="info-item"><div class="info-item-label">檢查日期</div><div class="info-item-value">2026-03-05</div></div>
+        <div class="info-item"><div class="info-item-label">時間</div><div class="info-item-value">09:00</div></div>
+        <div class="info-item"><div class="info-item-label">指派外勤</div><div class="info-item-value">張大哥</div></div>
+        <div class="info-item"><div class="info-item-label">類組</div><div class="info-item-value">F1</div></div>
+        <div class="info-item full"><div class="info-item-label">聯絡人</div><div class="info-item-value">何思宜 0905-212669</div></div>
+        <div class="info-item full"><div class="info-item-label">注意事項</div><div class="info-item-value" style="font-size:12px;font-weight:400;line-height:1.6;">現場聯絡人:何思宜0905-212669．申報日期：114.11.19．核備日期：114.12.05</div></div>
+      </div>
+    </div>
+    <div class="detail-section">
+      <div class="detail-section-title">拍攝進度</div>
+      <div class="prog-card">
+        <div class="prog-card-top"><span class="prog-card-name">📋 申報</span><span class="prog-card-count">5 / 7</span></div>
+        <div class="prog-card-bar"><div class="prog-card-fill" style="width:71%;background:linear-gradient(90deg,#2a7a3b,#3da852);"></div></div>
+      </div>
+      <div class="prog-card">
+        <div class="prog-card-top"><span class="prog-card-name">🏗️ 樓梯</span><span class="prog-card-count">6 / 9</span></div>
+        <div class="prog-card-bar"><div class="prog-card-fill" style="width:67%;background:linear-gradient(90deg,var(--accent),var(--accent2));"></div></div>
+      </div>
+      <div class="prog-card">
+        <div class="prog-card-top"><span class="prog-card-name">📐 AR</span><span class="prog-card-count">2 / 4</span></div>
+        <div class="prog-card-bar"><div class="prog-card-fill" style="width:50%;background:linear-gradient(90deg,#5b21b6,#7c3aed);"></div></div>
+      </div>
+      <div class="prog-card">
+        <div class="prog-card-top"><span class="prog-card-name">⚠️ 缺失</span><span class="prog-card-count">3 張</span></div>
+        <div class="prog-card-bar"><div class="prog-card-fill" style="width:100%;background:linear-gradient(90deg,#c0392b,#e74c3c);"></div></div>
+      </div>
+    </div>
+    <div class="detail-section">
+      <div class="detail-section-title">上傳狀態</div>
+      <div class="upload-status">✓ 最後同步：今天 11:32 · 共 23 張已上傳至 NAS</div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:4px;">
+      <button class="btn btn-secondary" style="flex:1;">✏️ 編輯案件</button>
+      <button class="btn btn-primary" style="flex:1;">📁 查看照片</button>
+    </div>
+  </div>
+</div>
+
+<!-- NEW CASE MODAL -->
+<div class="modal-backdrop" id="newCaseModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">新增案件</div>
+      <div class="modal-close" onclick="closeModal('newCaseModal')">✕</div>
+    </div>
+    <div class="modal-body">
+      <div class="form-row two">
+        <div><label class="form-label">案號</label><input class="form-input" placeholder="17-0291699" /></div>
+        <div><label class="form-label">類組</label><input class="form-input" placeholder="F1" /></div>
+      </div>
+      <div class="form-row"><label class="form-label">場所名稱</label><input class="form-input" placeholder="臺北市立聯合醫院陽明院區" /></div>
+      <div class="form-row"><label class="form-label">地址</label><input class="form-input" placeholder="士林區 雨聲街105號" /></div>
+      <div class="form-row two">
+        <div><label class="form-label">聯絡人</label><input class="form-input" placeholder="何思宜" /></div>
+        <div><label class="form-label">聯絡電話</label><input class="form-input" placeholder="0905-212669" /></div>
+      </div>
+      <div class="form-row two">
+        <div><label class="form-label">檢查日期</label><input class="form-input" type="date" /></div>
+        <div><label class="form-label">檢查時間</label><input class="form-input" type="time" /></div>
+      </div>
+      <div class="form-row">
+        <label class="form-label">指派外勤</label>
+        <select class="form-input">
+          <option value="">— 選擇外勤人員 —</option>
+          <option>張大哥</option>
+          <option>游阿浩</option>
+          <option>陳安迪</option>
+          <option>吳多多</option>
+          <option>許竣棋</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="form-label">檢查類型</label>
+        <select class="form-input">
+          <option>簡易案件（7項）</option>
+          <option>公共安全檢查（13項）</option>
+        </select>
+      </div>
+      <div class="form-row"><label class="form-label">注意事項</label><textarea class="form-input" placeholder="現場注意事項、停車資訊…"></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('newCaseModal')">取消</button>
+      <button class="btn btn-primary" onclick="closeModal('newCaseModal')">建立案件</button>
+    </div>
+  </div>
+</div>
+
+<!-- NEW ACCOUNT MODAL -->
+<div class="modal-backdrop" id="newAccountModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">新增外勤人員</div>
+      <div class="modal-close" onclick="closeModal('newAccountModal')">✕</div>
+    </div>
+    <div class="modal-body">
+      <div class="form-row"><label class="form-label">姓名</label><input class="form-input" placeholder="張大哥" /></div>
+      <div class="form-row"><label class="form-label">Email（登入帳號）</label><input class="form-input" type="email" placeholder="chang@company.com" /></div>
+      <div class="form-row"><label class="form-label">初始密碼</label><input class="form-input" type="password" placeholder="系統自動產生，首次登入需更改" /></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('newAccountModal')">取消</button>
+      <button class="btn btn-primary" onclick="closeModal('newAccountModal')">建立帳號</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function showPage(p){
+  document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));
+  document.getElementById('page-'+p).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+  const titles={cases:'案件管理',accounts:'外勤人員',defects:'缺失選單管理'};
+  document.getElementById('pageTitle').textContent=titles[p]||p;
+  // hide new case btn on non-cases pages
+  document.querySelector('.topbar-actions').style.display=p==='cases'?'flex':'none';
+}
+function openDetail(id){
+  document.getElementById('detailPanel').classList.add('open');
+  document.getElementById('panelOverlay').classList.add('vis');
+}
+function closeDetail(){
+  document.getElementById('detailPanel').classList.remove('open');
+  document.getElementById('panelOverlay').classList.remove('vis');
+}
+function openNewCase(){
+  document.getElementById('newCaseModal').classList.add('vis');
+}
+function openNewAccount(){
+  document.getElementById('newAccountModal').classList.add('vis');
+}
+function closeModal(id){
+  document.getElementById(id).classList.remove('vis');
+}
+function toggleDefect(el){
+  const arrow=el.querySelector('.defect-l1-arrow');
+  const l2=el.nextElementSibling;
+  const open=l2.classList.toggle('open');
+  arrow.classList.toggle('open',open);
+}
+function toggleL3(el){
+  const l3=el.nextElementSibling;
+  if(l3&&l3.classList.contains('defect-l3')){
+    l3.style.display=l3.style.display==='none'?'block':'none';
+  }
+}
+// close modal on backdrop click
+document.querySelectorAll('.modal-backdrop').forEach(b=>{
+  b.addEventListener('click',e=>{if(e.target===b)b.classList.remove('vis');});
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>現場紀錄 v7</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0f1117;--surface:#1a1d27;--surface2:#232738;--border:#2e3347;--accent:#f59e0b;--blue:#3b82f6;--green:#22c55e;--red:#ef4444;--purple:#8b5cf6;--text:#e8eaf0;--text2:#8b91a8;--text3:#555c78}
+body{background:#080a10;font-family:'Noto Sans TC',sans-serif;color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:40px 20px 80px;background-image:radial-gradient(ellipse at 20% 10%,#1a1d3a 0%,transparent 50%),radial-gradient(ellipse at 80% 90%,#1a1000 0%,transparent 50%)}
+.ptitle{font-size:12px;letter-spacing:.2em;color:#555c78;margin-bottom:32px;font-family:'JetBrains Mono',monospace}
+.layout{display:flex;gap:28px;align-items:flex-start}
+/* phone */
+.phone{width:375px;height:812px;background:var(--bg);border-radius:44px;border:2px solid #2a2d3e;overflow:hidden;position:relative;flex-shrink:0;box-shadow:0 40px 80px rgba(0,0,0,.8),0 0 0 1px #3a3d52}
+.phone::before{content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);width:120px;height:30px;background:#080a10;border-radius:0 0 20px 20px;z-index:100}
+.screen{position:absolute;inset:0;background:var(--bg);display:none;flex-direction:column;overflow:hidden}
+.screen.active{display:flex}
+/* common */
+.sb{height:44px;padding:0 20px;display:flex;align-items:flex-end;justify-content:space-between;padding-bottom:6px;flex-shrink:0}
+.sb .t{font-size:14px;font-weight:700;font-family:'JetBrains Mono',monospace}
+.sb .ic{font-size:11px;color:var(--text2)}
+.nb{padding:10px 20px 8px;display:flex;align-items:center;gap:12px;flex-shrink:0}
+.nt{font-size:21px;font-weight:900;letter-spacing:-.02em;flex:1}
+.nt span{color:var(--accent)}
+.nbtn{width:36px;height:36px;background:var(--surface);border:1px solid var(--border);border-radius:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:14px;transition:all .15s;color:var(--text2);flex-shrink:0}
+.nbtn.acc{background:var(--accent);color:#000;border-color:var(--accent);font-weight:900;font-size:12px}
+.nbtn.grn{background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.3);color:var(--green);font-size:11px;font-weight:900}
+.nbtn.pur{background:rgba(139,91,246,.12);border-color:rgba(139,91,246,.3);color:var(--purple);font-size:11px;font-weight:900}
+.nbtn.red{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.3);color:var(--red);font-size:11px;font-weight:900}
+.bk{width:36px;height:36px;background:var(--surface);border:1px solid var(--border);border-radius:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;color:var(--text2);flex-shrink:0}
+.sa{flex:1;overflow-y:auto;padding:0 16px 100px;scrollbar-width:none}
+.sa::-webkit-scrollbar{display:none}
+.tbar{position:absolute;bottom:0;left:0;right:0;height:82px;background:rgba(15,17,23,.96);backdrop-filter:blur(20px);border-top:1px solid var(--border);display:flex;align-items:flex-start;padding-top:8px;z-index:50}
+.ti{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:4px 0}
+.ti-ic{font-size:22px}.ti-lb{font-size:10px;color:var(--text3)}
+.ti.active .ti-lb{color:var(--accent)}
+.fab{position:absolute;bottom:90px;right:20px;width:56px;height:56px;background:var(--accent);border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer;box-shadow:0 8px 24px rgba(245,158,11,.4);z-index:60;transition:all .2s;color:#000;border:none;font-weight:900}
+/* overlay sheets */
+.shover{position:absolute;inset:0;background:rgba(0,0,0,.72);backdrop-filter:blur(4px);display:none;flex-direction:column;justify-content:flex-end;z-index:200}
+.shover.vis{display:flex}
+.sh{background:var(--surface);border-radius:24px 24px 0 0;border-top:1px solid var(--border);padding:16px 20px 44px;max-height:88%;overflow-y:auto;animation:su .28s ease;scrollbar-width:none}
+.sh::-webkit-scrollbar{display:none}
+@keyframes su{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.shh{width:40px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 16px}
+.modover{position:absolute;inset:0;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);display:none;align-items:flex-end;z-index:300}
+.modover.vis{display:flex}
+.modsh{width:100%;background:var(--surface);border-radius:24px 24px 0 0;border-top:1px solid var(--border);padding:20px 20px 44px;animation:su .28s ease}
+.mh{width:40px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 16px}
+.mbtn{width:100%;padding:14px;border-radius:14px;font-size:14px;font-weight:700;cursor:pointer;border:none;font-family:'Noto Sans TC',sans-serif;margin-bottom:7px}
+.mbtn.p{background:var(--accent);color:#000}
+.mbtn.g{background:var(--green);color:#000}
+.mbtn.s{background:var(--surface2);color:var(--text)}
+/* cards/list basics */
+.date-lbl{font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text3);text-transform:uppercase;letter-spacing:.1em;padding:14px 0 8px;border-bottom:1px solid var(--border);margin-bottom:10px}
+.ccard{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px 16px;margin-bottom:10px;cursor:pointer;transition:all .15s}
+.ccard:hover{border-color:rgba(245,158,11,.35);transform:translateX(2px)}
+.ctop{display:flex;align-items:flex-start;gap:10px;margin-bottom:8px}
+.cid{font-size:10px;font-family:'JetBrains Mono',monospace;color:var(--accent);background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.25);border-radius:6px;padding:2px 8px;flex-shrink:0;margin-top:3px}
+.cname{font-size:15px;font-weight:700;flex:1;line-height:1.3}
+.spill{font-size:10px;padding:2px 8px;border-radius:6px;font-weight:700;flex-shrink:0}
+.wip{background:rgba(245,158,11,.12);color:var(--accent);border:1px solid rgba(245,158,11,.25)}
+.cmeta{font-size:11px;color:var(--text3);margin-bottom:8px}
+.mtags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.mtag{font-size:10px;background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:2px 7px;color:var(--text2)}
+.mtag.hi{background:rgba(59,130,246,.1);color:var(--blue);border-color:rgba(59,130,246,.2)}
+.cfoot{display:flex;justify-content:space-between;padding-top:10px;border-top:1px solid var(--border);font-size:12px;color:var(--text2)}
+.cfoot strong{color:var(--text)}
+/* 4-tile */
+.cat-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px 0 0}
+.ctile{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:18px 16px;cursor:pointer;transition:all .18s;display:flex;flex-direction:column;gap:8px;position:relative}
+.ctile:hover{transform:translateY(-2px)}
+.ctile-icon{font-size:30px}.ctile-name{font-size:15px;font-weight:900}.ctile-sub{font-size:11px;color:var(--text3)}
+.ctile-badge{position:absolute;top:12px;right:12px;border-radius:8px;font-size:11px;font-weight:900;padding:1px 7px;font-family:'JetBrains Mono',monospace}
+.ctile.申報{border-color:rgba(34,197,94,.3)}.ctile.申報:hover{border-color:var(--green);background:rgba(34,197,94,.06)}
+.ctile.樓梯{border-color:rgba(245,158,11,.3)}.ctile.樓梯:hover{border-color:var(--accent);background:rgba(245,158,11,.06)}
+.ctile.AR{border-color:rgba(139,91,246,.3)}.ctile.AR:hover{border-color:var(--purple);background:rgba(139,91,246,.06)}
+.ctile.缺失{border-color:rgba(239,68,68,.3)}.ctile.缺失:hover{border-color:var(--red);background:rgba(239,68,68,.06)}
+.sprogress{height:4px;background:var(--surface2);border-radius:2px;overflow:hidden}
+.sprogress-fill{height:100%;border-radius:2px;transition:width .3s}
+/* shoot bottom */
+.shoot-bottom{flex-shrink:0;background:var(--bg);border-top:1px solid var(--border);padding:12px 16px 32px}
+.sbtn{width:100%;padding:16px;border:none;border-radius:16px;font-size:17px;font-weight:900;cursor:pointer;font-family:'Noto Sans TC',sans-serif;transition:all .15s;display:flex;align-items:center;justify-content:center;gap:10px}
+.sbtn .sub{font-size:11px;font-weight:400}
+.sbtn.green{background:var(--green);color:#000}.sbtn.green .sub{color:rgba(0,0,0,.5)}
+.sbtn.yellow{background:var(--accent);color:#000}.sbtn.yellow .sub{color:rgba(0,0,0,.5)}
+.sbtn.purple{background:var(--purple);color:#fff}.sbtn.purple .sub{color:rgba(255,255,255,.6)}
+.sbtn.red{background:var(--red);color:#fff}.sbtn.red .sub{color:rgba(255,255,255,.6)}
+/* strip */
+.mstrip-bar{flex-shrink:0;background:var(--bg);border-bottom:1px solid var(--border);padding:8px 16px}
+.mstrip-row{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none}
+.mstrip-row::-webkit-scrollbar{display:none}
+.mthumb{width:52px;height:52px;background:var(--surface);border:1px solid var(--border);border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:20px;position:relative;cursor:pointer}
+.mthumb:hover{border-color:var(--accent)}
+.mthumb .n{position:absolute;top:2px;right:4px;font-size:8px;font-family:'JetBrains Mono',monospace;color:var(--text3)}
+.mthumb .lbl{position:absolute;bottom:2px;left:0;right:0;font-size:7px;font-family:'JetBrains Mono',monospace;color:var(--accent);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
+.mthumb.new{border-color:var(--green)}
+.mthumb.multi{border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.06)}
+.mthumb.has-note{border-color:var(--accent)}
+.madd{width:52px;height:52px;background:rgba(245,158,11,.07);border:1.5px dashed rgba(245,158,11,.35);border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer}
+/* progress row */
+.prog-row{display:flex;align-items:center;gap:10px;margin:6px 0 10px}
+.prog-track{flex:1;height:6px;background:var(--surface2);border-radius:3px;overflow:hidden}
+.prog-fill{height:100%;border-radius:3px;transition:width .4s}
+/* 申報 */
+.shenb-prog-row{display:flex;align-items:center;gap:10px;margin:6px 0 4px}
+.shenb-prog-track{flex:1;height:6px;background:var(--surface2);border-radius:3px;overflow:hidden}
+.shenb-prog-fill{height:100%;background:linear-gradient(90deg,var(--green),#86efac);border-radius:3px;transition:width .4s}
+.shenb-prog-text{font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--green);white-space:nowrap}
+.sslot{background:var(--surface);border:1.5px solid var(--border);border-radius:14px;margin-bottom:8px;overflow:hidden;transition:all .15s}
+.sslot.captured{border-color:rgba(34,197,94,.35);background:rgba(34,197,94,.03)}
+.sslot.has-multi{border-color:rgba(245,158,11,.4)}
+.sslot-row{padding:11px 14px;display:flex;align-items:center;gap:11px;cursor:pointer}
+.sslot-seq{width:34px;height:34px;border-radius:9px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;font-family:'JetBrains Mono',monospace;background:var(--surface2);border:1px solid var(--border);color:var(--text3)}
+.sslot.captured .sslot-seq{background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.3);color:var(--green)}
+.sslot.has-multi .sslot-seq{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.3);color:var(--accent)}
+.sslot-body{flex:1;min-width:0}
+.sslot-code{font-size:9px;font-family:'JetBrains Mono',monospace;color:var(--text3);margin-bottom:1px}
+.sslot-name{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sslot-tags{display:flex;gap:4px;margin-top:3px;flex-wrap:wrap}
+.stag{font-size:9px;border-radius:5px;padding:1px 6px;font-family:'JetBrains Mono',monospace}
+.stag.g{background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.2)}
+.stag.o{background:rgba(245,158,11,.12);color:var(--accent);border:1px solid rgba(245,158,11,.2)}
+.sslot-actions{display:flex;align-items:center;gap:7px;flex-shrink:0}
+.slot-btn{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;cursor:pointer;transition:all .15s}
+.slot-btn.edit{background:var(--surface2);border:1px solid var(--border)}
+.slot-btn.edit:hover{border-color:var(--accent)}
+.slot-btn.cam{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.25)}
+.add-ev-btn{width:100%;padding:12px;background:rgba(245,158,11,.05);border:1.5px dashed rgba(245,158,11,.3);border-radius:14px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text3);margin-bottom:8px;transition:all .15s}
+.add-ev-btn:hover{background:rgba(245,158,11,.1);border-color:var(--accent);color:var(--accent)}
+.shoot-card{background:var(--surface2);border-radius:16px;padding:18px;margin:10px 0 12px}
+.shoot-card-code{font-size:10px;font-family:'JetBrains Mono',monospace;color:var(--text3);margin-bottom:5px}
+.shoot-card-name-row{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.shoot-card-name{font-size:20px;font-weight:900;flex:1}
+.edit-name-btn{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:5px 10px;font-size:11px;color:var(--text2);cursor:pointer;white-space:nowrap;flex-shrink:0;transition:all .15s}
+.edit-name-btn:hover{border-color:var(--accent);color:var(--accent)}
+.shoot-card-path{font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--green)}
+.multi-banner{background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.2);border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:12px;color:var(--text2);line-height:1.7}
+.multi-banner strong{color:var(--accent)}
+/* AR */
+.ar-slot{background:var(--surface);border:1.5px solid var(--border);border-radius:16px;padding:14px;display:flex;align-items:center;gap:12px;cursor:pointer;transition:all .18s;margin-bottom:8px}
+.ar-slot:hover{border-color:rgba(139,91,246,.5);background:rgba(139,91,246,.04)}
+.ar-slot.captured{border-color:rgba(34,197,94,.4);background:rgba(34,197,94,.05)}
+.ar-slot-num{width:42px;height:42px;border-radius:11px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;font-family:'JetBrains Mono',monospace;background:rgba(139,91,246,.12);border:1px solid rgba(139,91,246,.25);color:var(--purple)}
+.ar-slot.captured .ar-slot-num{background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.3);color:var(--green)}
+.ar-slot-body{flex:1}
+.ar-slot-label{font-size:14px;font-weight:700}
+.ar-slot-sub{font-size:11px;color:var(--text3);margin-top:2px}
+.ar-slot-act{width:34px;height:34px;border-radius:9px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:16px}
+.ar-slot .ar-slot-act{background:rgba(139,91,246,.12);border:1px solid rgba(139,91,246,.25)}
+.ar-slot.captured .ar-slot-act{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.25)}
+/* ════════════════════════════
+   STAIRCASE — INLINE PANEL
+════════════════════════════ */
+.stair-check-hdr{flex-shrink:0;background:linear-gradient(180deg,rgba(245,158,11,.07) 0%,transparent 100%);border-bottom:1px solid var(--border);padding:12px 16px}
+.stair-group{margin-bottom:18px}
+.stair-group-hdr{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);margin-bottom:8px}
+.stair-group-num{width:26px;height:26px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3);border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:var(--accent);font-family:'JetBrains Mono',monospace}
+.floor-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.fcell{background:var(--surface);border:1.5px solid var(--border);border-radius:11px;padding:9px 5px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;transition:all .18s;position:relative;min-height:66px}
+.fcell:hover:not(.done){border-color:rgba(245,158,11,.5);background:var(--surface2)}
+.fcell.active{border-color:var(--accent);background:rgba(245,158,11,.08);animation:pb 1.2s infinite}
+@keyframes pb{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,.3)}50%{box-shadow:0 0 0 5px rgba(245,158,11,0)}}
+.fcell.done{border-color:rgba(34,197,94,.4);background:rgba(34,197,94,.06);cursor:pointer}
+.fcell-name{font-size:12px;font-weight:900;font-family:'JetBrains Mono',monospace}
+.fcell-status{font-size:9px;color:var(--text3)}
+.fcheck{position:absolute;top:4px;right:4px;width:14px;height:14px;background:var(--green);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:8px;color:#000;font-weight:900}
+/* Bottom panel that slides up over checklist */
+.floor-panel{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-radius:24px 24px 0 0;border-top:1.5px solid var(--accent);padding:14px 16px 36px;z-index:100;transform:translateY(100%);transition:transform .3s cubic-bezier(.25,.8,.25,1)}
+.floor-panel.open{transform:translateY(0)}
+.fp-handle{width:40px;height:4px;background:var(--accent);border-radius:2px;margin:0 auto 12px;opacity:.5}
+.fp-header{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.fp-title{font-size:17px;font-weight:900;flex:1;color:var(--accent)}
+.fp-strip-row{display:flex;gap:7px;overflow-x:auto;margin-bottom:12px;scrollbar-width:none}
+.fp-strip-row::-webkit-scrollbar{display:none}
+.fp-actions{display:flex;gap:8px}
+.fp-shoot{flex:1;padding:14px;background:var(--accent);color:#000;border:none;border-radius:14px;font-size:15px;font-weight:900;cursor:pointer;font-family:'Noto Sans TC',sans-serif}
+.fp-done{padding:14px 18px;background:rgba(34,197,94,.12);border:1.5px solid rgba(34,197,94,.35);color:var(--green);border-radius:14px;font-size:14px;font-weight:900;cursor:pointer;font-family:'Noto Sans TC',sans-serif;white-space:nowrap}
+
+/* ════════════════════════════
+   DEFECT — POST-SHOT LABEL
+════════════════════════════ */
+.def-cats{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 0}
+.def-cat{background:var(--surface);border:1px solid var(--border);border-radius:13px;padding:13px;cursor:pointer;transition:all .15s}
+.def-cat:hover{border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.04)}
+.def-cat.active{border-color:var(--red);background:rgba(239,68,68,.08)}
+.def-cat-icon{font-size:22px;margin-bottom:5px}.def-cat-name{font-size:13px;font-weight:700}.def-cat-cnt{font-size:10px;color:var(--text3);margin-top:2px}
+.subdef{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.schip{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:7px 13px;font-size:13px;cursor:pointer;transition:all .15s}
+.schip.sel{background:rgba(239,68,68,.12);border-color:var(--red);color:var(--red);font-weight:700}
+.ctx-bar{flex-shrink:0;background:var(--surface);border-bottom:1px solid var(--border);padding:9px 16px;display:flex;align-items:center;gap:10px}
+.ctxbadge{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);border-radius:8px;padding:5px 10px;cursor:pointer}
+.ctxbadge-l{font-size:10px;color:var(--text3);line-height:1}.ctxbadge-v{font-size:13px;font-weight:700;color:var(--red);line-height:1.3}
+.ctx-chg{margin-left:auto;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:5px 10px;font-size:11px;color:var(--text2);cursor:pointer}
+.qs-row{display:flex;gap:7px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--border);flex-shrink:0}
+.qschip{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap;transition:all .12s}
+.qschip.active{background:rgba(239,68,68,.12);border-color:var(--red);color:var(--red);font-weight:700}
+/* === POST-SHOT LABEL PANEL === */
+/* slides up from bottom within defect shoot screen */
+.label-panel{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-radius:20px 20px 0 0;border-top:1.5px solid rgba(245,158,11,.4);padding:14px 16px 32px;z-index:150;transform:translateY(100%);transition:transform .28s cubic-bezier(.25,.8,.25,1)}
+.label-panel.open{transform:translateY(0)}
+.lp-drag{width:40px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 12px}
+.lp-header{font-size:13px;font-weight:700;margin-bottom:5px}
+.lp-sub{font-size:11px;color:var(--text3);margin-bottom:12px}
+.lp-photo-preview{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.lp-photo-icon{font-size:28px;flex-shrink:0}
+.lp-photo-fname{font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text3);flex:1}
+.lp-input-sm{width:100%;background:var(--surface2);border:1.5px solid var(--border);border-radius:10px;padding:10px 12px;font-size:16px;font-weight:700;color:var(--text);font-family:'Noto Sans TC',sans-serif;outline:none;transition:border-color .15s}
+.lp-input-sm:focus{border-color:var(--accent)}
+.floor-adj{width:32px;height:42px;background:var(--surface2);border:1.5px solid var(--border);border-radius:9px;color:var(--text);font-size:17px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .12s;flex-shrink:0;font-family:'JetBrains Mono',monospace;line-height:1}
+.floor-adj:hover{border-color:var(--accent);color:var(--accent);background:rgba(245,158,11,.1)}
+.floor-adj:active{transform:scale(.92)}
+.lp-fname-preview{font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--accent);margin-bottom:12px;padding:0 2px}
+.lp-actions{display:flex;gap:8px}
+.lp-confirm{flex:1;padding:13px;background:var(--green);color:#000;border:none;border-radius:12px;font-size:14px;font-weight:900;cursor:pointer;font-family:'Noto Sans TC',sans-serif}
+.lp-skip{padding:13px 16px;background:var(--surface2);border:1px solid var(--border);color:var(--text2);border-radius:12px;font-size:14px;cursor:pointer;font-family:'Noto Sans TC',sans-serif}
+/* recent label chips */
+.rc-wrap{display:flex;flex-wrap:wrap;gap:6px}
+.rc{background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:5px 11px;font-size:12px;color:var(--text);cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:5px;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.rc:hover{border-color:var(--accent);color:var(--accent);background:rgba(245,158,11,.08)}
+.rc-arrow{font-size:9px;color:var(--text3);flex-shrink:0}
+/* mode selector */
+.mode-card{background:var(--surface);border:1.5px solid var(--border);border-radius:16px;padding:14px 16px;margin-bottom:10px;cursor:pointer;transition:all .18s}
+.mode-card:hover:not(.disabled){border-color:rgba(245,158,11,.4);background:var(--surface2)}
+.mode-card.sel{border-color:var(--accent);background:rgba(245,158,11,.06)}
+.mode-card.disabled{opacity:.5;cursor:default}
+.mode-icon{font-size:26px;flex-shrink:0;margin-top:2px}
+.mode-name{font-size:15px;font-weight:900;margin-bottom:2px}
+.mode-desc{font-size:11px;color:var(--text3);margin-bottom:6px}
+.mode-slots{font-size:10px;color:var(--text2);font-family:'JetBrains Mono',monospace;line-height:1.6;background:var(--surface2);border-radius:8px;padding:6px 9px;border:1px solid var(--border)}
+.mode-radio{font-size:16px;color:var(--accent);flex-shrink:0;margin-top:2px}
+/* mode badge on case screens */
+.mode-badge{display:inline-flex;align-items:center;gap:5px;font-size:10px;border-radius:7px;padding:3px 9px;font-weight:700;font-family:'JetBrains Mono',monospace}
+.mode-badge.simple{background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.25)}
+.mode-badge.public{background:rgba(59,130,246,.1);color:var(--blue);border:1px solid rgba(59,130,246,.25)}
+/* stair setup */
+.stair-setup-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;margin-bottom:10px;overflow:hidden}
+.stair-setup-hdr{padding:12px 16px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--border)}
+.stair-setup-num{width:30px;height:30px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;color:var(--accent);font-family:'JetBrains Mono',monospace;flex-shrink:0}
+.stair-setup-del{font-size:15px;cursor:pointer;color:var(--text3);transition:color .15s}
+.stair-setup-del:hover{color:var(--red)}
+.stair-setup-body{padding:12px 16px}
+.floor-input{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:14px;color:var(--text);font-family:'Noto Sans TC',sans-serif;outline:none;text-align:center}
+.floor-input:focus{border-color:var(--accent)}
+.fchip{background:var(--surface2);border:1px solid var(--border);border-radius:6px;font-size:10px;padding:2px 7px;color:var(--text3);font-family:'JetBrains Mono',monospace}
+.add-stair-btn{width:100%;padding:14px;background:rgba(245,158,11,.05);border:1.5px dashed rgba(245,158,11,.3);border-radius:14px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-size:14px;color:var(--text3);margin-bottom:16px;transition:all .15s}
+.add-stair-btn:hover{background:rgba(245,158,11,.1);border-color:var(--accent);color:var(--accent)}
+/* export */
+.ftree{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 16px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text2);line-height:2.1;margin-bottom:14px}
+.ftree .r{color:var(--accent);font-weight:700;font-size:12px}
+.ftree .l1{padding-left:14px;color:var(--text)}
+.ftree .l2{padding-left:28px}
+.ftree .l3{padding-left:42px;color:var(--text3)}
+.eopt{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:12px;cursor:pointer;transition:all .15s}
+.eopt.sel{border-color:var(--accent);background:rgba(245,158,11,.05)}
+.radio{width:17px;height:17px;border-radius:50%;border:2px solid var(--border);flex-shrink:0}
+.eopt.sel .radio{border-color:var(--accent);background:var(--accent);box-shadow:inset 0 0 0 3px var(--surface)}
+.pbox{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:13px;margin-bottom:12px;display:none}
+.pbox.show{display:block}
+.ptrack{height:6px;background:var(--surface2);border-radius:3px;overflow:hidden;margin-top:8px}
+.pfill{height:100%;background:linear-gradient(90deg,var(--accent),#fbbf24);border-radius:3px;width:0%;transition:width .3s}
+.ecta{width:100%;padding:16px;background:var(--accent);color:#000;border:none;border-radius:16px;font-size:16px;font-weight:900;cursor:pointer;font-family:'Noto Sans TC',sans-serif}
+/* name edit */
+.neinput{width:100%;background:var(--surface2);border:1.5px solid var(--accent);border-radius:14px;padding:14px 16px;font-size:17px;font-weight:700;color:var(--text);font-family:'Noto Sans TC',sans-serif;outline:none;margin-bottom:8px}
+.ne-preview{background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.2);border-radius:12px;padding:10px 14px;margin-bottom:14px}
+.ne-preview-lbl{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px}
+.ne-preview-val{font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--accent)}
+/* outer nav */
+.screen-nav{display:flex;flex-wrap:wrap;gap:7px;max-width:375px;margin-top:20px}
+.snb{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:6px 12px;font-size:11px;color:var(--text2);cursor:pointer;font-family:'JetBrains Mono',monospace;transition:all .15s}
+.snb:hover,.snb.active{background:var(--surface2);color:var(--accent);border-color:rgba(245,158,11,.3)}
+.ann{display:flex;flex-direction:column;gap:10px;max-width:210px;padding-top:50px}
+.acard{background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.15);border-radius:12px;padding:10px 12px;font-size:11px;color:var(--text2);line-height:1.5}
+.atitle{font-weight:700;color:var(--accent);font-size:10px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px}
+.searchbar{background:var(--surface);border:1px solid var(--border);border-radius:14px;display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:14px}
+.si{flex:1;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);font-family:'Noto Sans TC',sans-serif}
+.si::placeholder{color:var(--text3)}
+</style>
+</head>
+<body>
+<p class="ptitle">// 現場紀錄 v7 — 樓梯inline面板 · 缺失拍後即改名</p>
+<div class="layout">
+<div>
+<div class="phone">
+
+<!-- HOME -->
+<div class="screen active" id="s-home">
+  <div class="sb"><span class="t">09:41</span><span class="ic">📶 🔋</span></div>
+  <div class="nb"><div style="flex:1"><div class="nt">我的<span>案件</span></div><div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;">2026.02.25</div></div></div>
+  <div class="sa" style="padding-top:4px;">
+    <div class="searchbar"><span style="font-size:16px;color:var(--text3);">🔍</span><input class="si" placeholder="搜尋案件…" /></div>
+    <div class="date-lbl">今天 · 2026-02-25</div>
+    <div class="ccard" onclick="G('s-case')">
+      <div class="ctop"><div class="cid">#0225-A</div><div class="cname">信義路三段 45 號 B1</div><div class="spill wip">進行中</div></div>
+      <div class="cmeta">10:30 開始</div>
+      <div class="mtags"><span class="mtag hi">申報 5/8</span><span class="mtag">樓梯 5/12</span><span class="mtag">AR 2/4</span><span class="mtag">缺失 ×3</span></div>
+      <div class="cfoot"><span>已拍 <strong>18</strong> 張</span><span>›</span></div>
+    </div>
+  </div>
+  <button class="fab" onclick="G('s-newcase')">＋</button>
+  <div class="tbar"><div class="ti active"><span class="ti-ic">📁</span><span class="ti-lb">案件</span></div><div class="ti" onclick="G('s-export')"><span class="ti-ic">📦</span><span class="ti-lb">匯出</span></div><div class="ti"><span class="ti-ic">⚙️</span><span class="ti-lb">設定</span></div></div>
+</div>
+
+<!-- NEW CASE -->
+<div class="screen" id="s-newcase">
+  <div class="sb"><span class="t">09:41</span><span class="ic">📶 🔋</span></div>
+  <div class="nb"><div class="bk" onclick="G('s-home')">←</div><span class="nt">建立<span>新案件</span></span></div>
+  <div class="sa">
+    <div style="margin-bottom:14px;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:8px;">案件編號</div><input style="width:100%;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:13px 16px;font-size:15px;color:var(--text);font-family:'Noto Sans TC',sans-serif;outline:none;" placeholder="2026-0225-C" /></div>
+    <div style="margin-bottom:20px;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:8px;">地址</div><input style="width:100%;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:13px 16px;font-size:15px;color:var(--text);font-family:'Noto Sans TC',sans-serif;outline:none;" placeholder="信義路三段 45 號 B1" /></div>
+    <!-- MODE SELECTOR -->
+    <div style="font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:10px;">案件模式</div>
+    <div class="mode-card sel" id="mode-simple" onclick="selMode('simple')">
+      <div style="display:flex;align-items:flex-start;gap:12px;">
+        <div class="mode-icon">📋</div>
+        <div style="flex:1;">
+          <div class="mode-name">簡易案件</div>
+          <div class="mode-desc">7 項申報 · 外觀、避難層出入口、直通樓梯…</div>
+          <div class="mode-slots" id="preview-simple">外觀 · 避難層出入口 · 直通樓梯 · 直通樓梯安全梯 · 緊急發電機 · 避雷針 · EV</div>
+        </div>
+        <div class="mode-radio" id="radio-simple">●</div>
+      </div>
+    </div>
+    <div class="mode-card" id="mode-public" onclick="selMode('public')">
+      <div style="display:flex;align-items:flex-start;gap:12px;">
+        <div class="mode-icon">🏛️</div>
+        <div style="flex:1;">
+          <div class="mode-name">公共安全檢查</div>
+          <div class="mode-desc">15 項申報 · 完整檢查項目</div>
+          <div class="mode-slots" id="preview-public">外觀防火區劃 · 避難層出入口 · 防火區劃防火門窗 ×2 · 內部裝修材料分間牆 ×2 · 直通樓梯 · 直通樓梯安全梯 · 走廊 · 緊急進口 · 避雷設備 · 緊急供電系統 · 特殊供電 · 燃燒設備 · EV</div>
+        </div>
+        <div class="mode-radio" id="radio-public">○</div>
+      </div>
+    </div>
+    <div class="mode-card disabled" id="mode-third">
+      <div style="display:flex;align-items:flex-start;gap:12px;">
+        <div class="mode-icon" style="opacity:.4;">🔧</div>
+        <div style="flex:1;">
+          <div class="mode-name" style="opacity:.4;">第三種模式</div>
+          <div class="mode-desc">即將加入</div>
+        </div>
+        <div style="font-size:10px;background:rgba(245,158,11,.12);color:var(--accent);border:1px solid rgba(245,158,11,.25);border-radius:6px;padding:2px 8px;font-weight:700;white-space:nowrap;align-self:center;">即將推出</div>
+      </div>
+    </div>
+    <button style="width:100%;padding:16px;background:var(--accent);color:#000;border:none;border-radius:16px;font-size:16px;font-weight:900;cursor:pointer;font-family:'Noto Sans TC',sans-serif;margin-top:8px;" onclick="createCase()">建立案件 →</button>
+  </div>
+</div>
+
+<!-- CASE TILES -->
+<div class="screen" id="s-case">
+  <div class="sb"><span class="t">09:41</span><span class="ic">📶 🔋</span></div>
+  <div class="nb"><div class="bk" onclick="G('s-home')">←</div><div style="flex:1;min-width:0;"><div style="font-size:15px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">信義路三段 45 號 B1</div><div style="display:flex;align-items:center;gap:6px;margin-top:2px;"><span style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;">#0225-A · 18 張</span><span class="mode-badge simple" id="caseModeLabel">📋 簡易</span></div></div><div class="nbtn" onclick="G('s-export')">📦</div></div>
+  <div class="sa">
+    <div class="cat-grid">
+      <div class="ctile 申報" onclick="G('s-shenb')"><div class="ctile-icon">✅</div><div class="ctile-name">申報</div><div class="ctile-sub">5 / 8 個項目</div><div class="sprogress"><div class="sprogress-fill" style="width:62.5%;background:var(--green);"></div></div><div class="ctile-badge" style="background:var(--green);color:#000;">5/8</div></div>
+      <div class="ctile 樓梯" onclick="G('s-stair-check')"><div class="ctile-icon">🏗️</div><div class="ctile-name">樓梯</div><div class="ctile-sub">5 / 12 個樓層</div><div class="sprogress"><div class="sprogress-fill" style="width:41.7%;background:var(--accent);"></div></div><div class="ctile-badge" style="background:var(--accent);color:#000;">7未拍</div></div>
+      <div class="ctile AR" onclick="G('s-ar')"><div class="ctile-icon">📐</div><div class="ctile-name">AR</div><div class="ctile-sub">U91–U94 固定4張</div><div class="sprogress"><div class="sprogress-fill" style="width:50%;background:var(--purple);"></div></div><div class="ctile-badge" style="background:var(--purple);color:#fff;">2/4</div></div>
+      <div class="ctile 缺失" onclick="G('s-defect')"><div class="ctile-icon">⚠️</div><div class="ctile-name">缺失</div><div class="ctile-sub">3 張缺失照片</div><div class="ctile-badge" style="background:var(--red);color:#fff;">3</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- 申報 LIST -->
+<div class="screen" id="s-shenb">
+  <div class="sb"><span class="t">09:41</span><span class="ic">📶 🔋</span></div>
+  <div class="nb"><div class="bk" onclick="G('s-case')">←</div><div style="flex:1"><div style="display:flex;align-items:center;gap:8px;"><span style="font-size:16px;font-weight:900;">✅ <span style="color:var(--green);">申報</span></span><span class="mode-badge simple" id="shenbModeLabel">📋 簡易</span></div><div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;">依序拍攝 · ✏️ 可改名</div></div></div>
+  <div class="sa" style="padding-top:8px;">
+    <div class="shenb-prog-row"><div class="shenb-prog-track"><div class="shenb-prog-fill" id="shenbProgFill" style="width:62.5%"></div></div><div class="shenb-prog-text" id="shenbProgText">5 / 8</div></div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:12px;">第 2 張起自動歸入「多」子資料夾</div>
+    <div id="shenbList"></div>
+    <div class="add-ev-btn" onclick="addEV()">⚡ 新增 EV 項目</div>
+  </div>
+</div>
+
+<!-- 申報 SHOOT -->
+<div class="screen" id="s-shenb-shoot">
+  <div class="sb"><span class="t">09:41</span><span class="ic">📶 🔋</span></div>
+  <div class="nb"><div class="bk" onclick="G('s-shenb')">←</div><div style="flex:1"><div style="font-size:15px;font-weight:900;">申報拍攝</div><div style="font-size:10px;color:var(--green);font-family:'JetBrains Mono',monospace;">● 拍攝中</div></div><div class="nbtn grn" onclick="markShenbDone()">完成 ✓</div></div>
+  <div class="mstrip-bar"><div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:6px;">已拍 <span style="color:var(--green);" id="ssCount">0</span> 張<span id="ssMultiSpan" style="display:none;"> · <span style="color:var(--accent);">多×<span id="ssMultiN">0</span></span></span></div><div class="mstrip-row" id="ssStrip"><div class="madd" onclick="doShenbShoot()">📷</div></div></div>
+  <div style="flex:1;overflow-y:auto;padding:0 16px 20px;">
+    <div class="shoot-card" style="border:1.5px solid rgba(34,197,94,.25);">
+      <div class="shoot-card-code" id="ssCode">U2_1外觀_1</div>
+      <div class="shoot-card-name-row"><div class="shoot-card-name" id="ssName">外觀</div><div class="edit-name-btn" onclick="openNameEdit('shenb-shoot')">✏️ 改名</div></div>
+      <div class="shoot-card-path" id="ssPath">📁 申報 / U2_1外觀_1.jpg</div>
+    </div>
+    <div class="multi-banner" id="ssMultiBanner" style="display:none;"><strong>多張模式</strong>　第 2 張起存入：<br><span style="font-family:'JetBrains Mono',monospace;color:var(--accent);" id="ssMultiPath">📁 申報 / 多 / U2_1外觀_2.jpg</span></div>
+    <div style="font-size:12px;color:var(--text3);text-align:center;line-height:1.8;margin-top:8px;">拍完點「完成 ✓」→ 自動跳下一未拍項目</div>
+  </div>
+  <div class="shoot-bottom"><button class="sbtn green" onclick="doShenbShoot()">📷 拍攝<span class="sub">第 2 張起存入「多」</span></button></div>
+</div>
+
+<!-- AR LIST -->
+<div class="screen" id="s-ar">
+  <div class="sb"><span class="t">09:41</span><span class="ic">📶 🔋</span></div>
+  <div class="nb"><div class="bk" onclick="G('s-case')">←</div><div style="flex:1"><div style="font-size:16px;font-weight:900;">📐 <span style="color:var(--purple);">AR</span></div><div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;">固定4張，逐一拍攝</div></div></div>
+  <div class="sa" style="padding-top:8px;">
+    <div class="prog-row"><div class="prog-track"><div class="prog-fill" id="arProgFill" style="width:50%;background:linear-gradient(90deg,var(--purple),var(--blue));"></div></div><div style="font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--purple);" id="arProgText">2 / 4</div></div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">點格子開始拍攝</div>
+    <div id="arGrid"></div>
+  </div>
+</div>
+
+<!-- AR SHOOT -->
+<div class="screen" id="s-ar-shoot">
+  <div class="sb"><span class="t">09:41</span><span class="ic">📶 🔋</span></div>
+  <div class="nb"><div class="bk" onclick="G('s-ar')">←</div><div style="flex:1"><div style="font-size:15px;font-weight:900;">AR 拍攝</div><div style="font-size:10px;color:var(--purple);font-family:'JetBrains Mono',monospace;" id="arShootSub">U93</div></div><div class="nbtn pur" onclick="markArDone()">完成 ✓</div></div>
+  <div class="mstrip-bar"><div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:6px;">已拍 <span style="color:var(--purple);" id="arCount">0</span> 張</div><div class="mstrip-row" id="arStrip"><div class="madd" style="border-color:rgba(139,91,246,.4);" onclick="doArShoot()">📷</div></div></div>
+  <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 24px;">
+    <div style="background:var(--surface2);border:1.5px solid rgba(139,91,246,.3);border-radius:18px;padding:24px 20px;width:100%;">
+      <div style="font-size:28px;font-weight:900;font-family:'JetBrains Mono',monospace;color:var(--purple);margin-bottom:6px;" id="arShootNum">U93</div>
+      <div style="font-size:48px;margin-bottom:8px;" id="arShootIcon">💧</div>
+      <div style="font-size:19px;font-weight:900;margin-bottom:10px;" id="arShootLabel">現場無積水狀況</div>
+      <div style="background:rgba(139,91,246,.08);border:1px solid rgba(139,91,246,.2);border-radius:10px;padding:8px 14px;font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--purple);" id="arShootPath">📁 AR / U93_現場無積水狀況.jpg</div>
+    </div>
+  </div>
+  <div class="shoot-bottom"><button class="sbtn purple" onclick="doArShoot()">📷 拍攝<span class="sub">完成後自動跳下一項</span></button></div>
+</div>
+
+<!-- STAIR SETUP -->
+<div class="screen" id="s-stair-setup">
+  <div class="sb"><span class="t">09:41</span><span class="ic">📶 🔋</span></div>
+  <div class="nb"><div class="bk" onclick="G('s-stair-check')">←</div><span class="nt">設定<span>樓梯</span></span><div class="nbtn acc" onclick="G('s-stair-check')">完成</div></div>
+  <div class="sa" style="padding-top:8px;">
+    <div style="font-size:12px;color:var(--text3);margin-bottom:16px;line-height:1.6;">設定每個樓梯的名稱與樓層範圍</div>
+    <div id="stairSetupList"></div>
+    <div class="add-stair-btn" onclick="addStair()"><span style="font-size:18px;">＋</span><span>新增一個樓梯</span></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════
+     STAIRCASE CHECKLIST
+     (inline bottom panel, NO new page)
+════════════════════════════ -->
+<div class="screen" id="s-stair-check">
+  <div class="sb"><span class="t">09:41</span><span class="ic">📶 🔋</span></div>
+  <div class="nb"><div class="bk" onclick="G('s-case')">←</div><div style="flex:1"><div style="font-size:15px;font-weight:900;">🏗️ 樓梯</div><div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;" id="stairHint">點格子開始拍攝</div></div><div class="nbtn" onclick="G('s-stair-setup')" style="font-size:12px;color:var(--accent);">設定</div></div>
+  <div class="stair-check-hdr"><div style="font-size:15px;font-weight:900;margin-bottom:6px;">已完成 <span style="color:var(--accent);" id="checkDone">5</span> / <span id="checkTotal">12</span> 個樓層</div><div class="prog-row" style="margin-bottom:0;"><div class="prog-track"><div class="prog-fill" id="checkFill" style="width:41.7%;background:linear-gradient(90deg,var(--accent),var(--green));"></div></div><div style="font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--accent);" id="checkText">5/12</div></div></div>
+  <div class="sa" style="padding-top:8px;" id="stairCheckContent"></div>
+
+  <!-- INLINE FLOOR SHOOT PANEL (slides up from bottom) -->
+  <div class="floor-panel" id="floorPanel">
+    <div class="fp-handle"></div>
+    <div class="fp-header">
+      <div class="fp-title" id="fpTitle">樓梯A · 3F</div>
+      <div style="font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text3);" id="fpCount">0 張</div>
+    </div>
+    <div style="font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text3);margin-bottom:8px;" id="fpPath">📁 樓梯 / 樓梯A / 3F.jpg</div>
+    <div class="fp-strip-row" id="fpStrip">
+      <!-- thumbnails appear here -->
+    </div>
+    <div class="fp-actions">
+      <button class="fp-shoot" onclick="doFloorShoot()">📷 拍攝</button>
+      <button class="fp-done" onclick="markFloorDone()">完成 ✓</button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════
+     DEFECT LIST
+════════════════════════════ -->
+<div class="screen" id="s-defect">
+  <div class="sb"><span class="t">09:41</span><span class="ic">📶 🔋</span></div>
+  <div class="nb"><div class="bk" onclick="G('s-case')">←</div><span class="nt">⚠️ <span>缺失</span></span><div class="nbtn red" onclick="G('s-defect-shoot')">📷 拍</div></div>
+  <div class="sa">
+    <div class="def-cats">
+      <div class="def-cat" onclick="G('s-defect-shoot')"><div class="def-cat-icon">📐</div><div class="def-cat-name">竣工圖不相符</div><div class="def-cat-cnt">0 張</div></div>
+      <div class="def-cat" onclick="G('s-defect-shoot')"><div class="def-cat-icon">🚶</div><div class="def-cat-name">避難層出入口</div><div class="def-cat-cnt">0 張</div></div>
+      <div class="def-cat" onclick="G('s-defect-shoot')"><div class="def-cat-icon">🎨</div><div class="def-cat-name">裝修不符</div><div class="def-cat-cnt">0 張</div></div>
+      <div class="def-cat active" onclick="G('s-defect-shoot')"><div class="def-cat-icon">🚪</div><div class="def-cat-name">防火門</div><div class="def-cat-cnt">3 張</div></div>
+    </div>
+    <div style="font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:8px;">防火門 — 細項</div>
+    <div class="subdef"><div class="schip sel">門弓器</div><div class="schip sel">損壞</div><div class="schip">拆除</div><div class="schip">設鎖</div></div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">3 張已拍 · 拍照後可立即加說明</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:22px;">🚪<div style="font-size:8px;font-family:'JetBrains Mono',monospace;color:var(--text3);">01_門弓器</div></div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:22px;">🚪<div style="font-size:8px;font-family:'JetBrains Mono',monospace;color:var(--text3);">02_損壞</div></div>
+      <div style="background:var(--surface);border:1px solid rgba(245,158,11,.4);border-radius:10px;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:22px;">🔒<div style="font-size:8px;font-family:'JetBrains Mono',monospace;color:var(--accent);">03_損壞_2F西側</div></div>
+      <div style="background:rgba(239,68,68,.05);border:1.5px dashed rgba(239,68,68,.25);border-radius:10px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer;" onclick="G('s-defect-shoot')">📷</div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════
+     DEFECT SHOOT
+     (post-shot label panel inline)
+════════════════════════════ -->
+<div class="screen" id="s-defect-shoot">
+  <div class="sb"><span class="t">09:41</span><span class="ic">📶 🔋</span></div>
+  <div class="nb"><div class="bk" onclick="G('s-defect')">←</div><div style="flex:1"><div style="font-size:15px;font-weight:900;">缺失拍攝</div><div style="font-size:10px;color:var(--green);font-family:'JetBrains Mono',monospace;">● <span id="defTotalLbl">3</span> 張</div></div><div class="nbtn grn" onclick="G('s-defect')">完成</div></div>
+  <div class="ctx-bar"><div class="ctxbadge" onclick="G('s-defect')"><div class="ctxbadge-l">目前缺失</div><div class="ctxbadge-v" id="defCtx">防火門 / 門弓器</div></div><div class="ctx-chg" onclick="G('s-defect')">換 ›</div></div>
+  <div class="qs-row">
+    <div class="qschip active" onclick="swDef(this,'防火門 / 門弓器')">門弓器</div>
+    <div class="qschip" onclick="swDef(this,'防火門 / 損壞')">損壞</div>
+    <div class="qschip" onclick="swDef(this,'防火門 / 拆除')">拆除</div>
+    <div class="qschip" onclick="swDef(this,'防火門 / 設鎖')">設鎖</div>
+    <div class="qschip" onclick="G('s-defect')">＋換類別</div>
+  </div>
+  <div class="mstrip-bar">
+    <div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:6px;">此缺失已拍 <span style="color:var(--red);" id="defCount">3</span> 張</div>
+    <div class="mstrip-row" id="defStrip">
+      <div class="mthumb">🚪<span class="n">#1</span></div>
+      <div class="mthumb new">🚪<span class="n">#2</span></div>
+      <div class="mthumb new has-note">🔒<span class="n">#3</span><span class="lbl">2F西側</span></div>
+      <div class="madd" onclick="doDefShoot()">📷</div>
+    </div>
+  </div>
+  <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 20px;">
+    <div style="font-size:38px;margin-bottom:10px;">⚠️</div>
+    <div style="font-size:15px;font-weight:900;margin-bottom:4px;">防火門 / <span style="color:var(--red);" id="defNameDisplay">門弓器</span></div>
+    <div style="font-size:12px;color:var(--text3);line-height:1.7;margin-bottom:12px;">按下拍攝後<br>立即出現「加說明」輸入框</div>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:9px 16px;font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--red);" id="defPath">📁 缺失 / 防火門 / 04_門弓器.jpg</div>
+  </div>
+  <div class="shoot-bottom"><button class="sbtn red" onclick="doDefShoot()">📷 拍攝<span class="sub">拍完立即出現說明輸入框</span></button></div>
+
+  <!-- POST-SHOT LABEL PANEL -->
+  <div class="label-panel" id="labelPanel">
+    <div class="lp-drag"></div>
+    <div class="lp-photo-preview">
+      <div class="lp-photo-icon">🚪</div>
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:12px;font-weight:700;margin-bottom:2px;" id="lpPhotoLabel">防火門 / 門弓器</div>
+        <div class="lp-photo-fname" id="lpFname">04_門弓器.jpg</div>
+      </div>
+    </div>
+
+    <!-- two inputs: space LEFT, floor RIGHT -->
+    <div style="display:flex;gap:8px;margin-bottom:8px;">
+      <div style="flex:1;">
+        <div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px;">空間說明</div>
+        <input class="lp-input-sm" id="lpSpace" placeholder="西側、入口…" oninput="updateLpPreview()" />
+      </div>
+      <div style="flex:0 0 auto;">
+        <div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px;">樓層</div>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button class="floor-adj" onclick="adjFloor(-1)">－</button>
+          <input class="lp-input-sm" id="lpFloor" placeholder="2" oninput="updateLpPreview()" style="width:52px;text-align:center;" />
+          <button class="floor-adj" onclick="adjFloor(1)">＋</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- recent SPACE chips (no floor) -->
+    <div id="lpRecent" style="display:none;margin-bottom:10px;">
+      <div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;">最近用過空間</div>
+      <div id="lpRecentChips" class="rc-wrap"></div>
+    </div>
+
+    <div class="lp-fname-preview" id="lpFnamePreview">📄 04_門弓器.jpg</div>
+    <div class="lp-actions">
+      <button class="lp-confirm" onclick="confirmLabel()">✓ 確認</button>
+      <button class="lp-skip" onclick="skipLabel()">跳過</button>
+    </div>
+  </div>
+</div>
+
+<!-- EXPORT -->
+<div class="screen" id="s-export">
+  <div class="sb"><span class="t">09:41</span><span class="ic">📶 🔋</span></div>
+  <div class="nb"><div class="bk" onclick="G('s-home')">←</div><span class="nt">匯出<span>封包</span></span></div>
+  <div class="sa" style="padding-left:0;padding-right:0;"><div style="padding:0 16px;">
+    <div style="background:linear-gradient(135deg,#1a1500,var(--surface));border:1px solid rgba(245,158,11,.2);border-radius:20px;padding:20px;text-align:center;margin-bottom:14px;">
+      <div style="font-size:44px;margin-bottom:6px;">📦</div>
+      <div style="font-size:16px;font-weight:900;margin-bottom:3px;" id="expCaseName">信義路三段 45 號 B1</div>
+      <div style="font-size:12px;color:var(--text2);" id="expCaseMeta">#0225-A · 18 張 · 約 46 MB</div>
+      <div style="margin-top:8px;" id="expApexSource" style="display:none;"></div>
+    </div>
+
+    <!-- ── APEX 接口狀態列 ── -->
+    <div id="apexBridgeBar" style="display:none;background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);border-radius:14px;padding:11px 14px;margin-bottom:14px;display:flex;align-items:center;gap:10px;">
+      <div style="font-size:18px;">🔗</div>
+      <div style="flex:1;">
+        <div style="font-size:12px;font-weight:700;color:var(--blue);">已連線 APEX</div>
+        <div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;" id="apexOriginLabel">origin: —</div>
+      </div>
+      <div style="font-size:10px;background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.25);border-radius:6px;padding:2px 8px;font-weight:700;">LIVE</div>
+    </div>
+
+    <div style="font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:8px;">資料夾結構</div>
+    <div class="ftree">
+      <div class="r">📁 0225-A_信義路三段45號B1/</div>
+      <div class="l1">📁 申報/</div>
+      <div class="l2">📄 U2_1外觀_1.jpg … (5項)</div>
+      <div class="l2">📁 多/　📄 U2_1外觀_2.jpg…</div>
+      <div class="l1">📁 樓梯/</div>
+      <div class="l2">📁 樓梯A/ · 📁 樓梯B/</div>
+      <div class="l1">📁 AR/</div>
+      <div class="l2">📄 U91_進出口一.jpg … U94…</div>
+      <div class="l1">📁 缺失/</div>
+      <div class="l2">📁 防火門/</div>
+      <div class="l3">📄 01_門弓器.jpg · 02_損壞.jpg</div>
+      <div class="l3">📄 03_損壞_2F_西側.jpg ← 有說明</div>
+      <div class="l1">📄 index.csv</div>
+    </div>
+
+    <!-- ── 輸出方式 ── -->
+    <div style="font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:8px;">輸出方式</div>
+    <div class="eopt sel" onclick="selE(this)" data-mode="local"><div style="font-size:20px;">📱</div><div style="flex:1;"><div style="font-size:13px;font-weight:700;">本機分享</div><div style="font-size:11px;color:var(--text3);">AirDrop · 郵件 · 儲存到檔案</div></div><div class="radio"></div></div>
+    <div class="eopt" onclick="selE(this)" data-mode="apex"><div style="font-size:20px;">🔗</div><div style="flex:1;"><div style="font-size:13px;font-weight:700;">傳回 APEX</div><div style="font-size:11px;color:var(--text3);">REST API · 上傳 ZIP + metadata JSON</div></div><div class="radio"></div></div>
+
+    <!-- APEX output config (shown when apex mode selected) -->
+    <div id="apexOutputConfig" style="display:none;background:var(--surface);border:1px solid rgba(59,130,246,.2);border-radius:14px;padding:13px;margin-bottom:10px;">
+      <div style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--blue);font-family:'JetBrains Mono',monospace;margin-bottom:10px;">APEX REST 設定</div>
+      <div style="margin-bottom:8px;">
+        <div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:4px;">APEX Base URL</div>
+        <input id="apexBaseUrl" style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--text);outline:none;" placeholder="https://your-apex.example.com/ords/" value="" oninput="APEXBridge.setBaseUrl(this.value)" />
+      </div>
+      <div style="margin-bottom:8px;">
+        <div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:4px;">Upload Endpoint</div>
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text3);">/inspection/case/:caseId/upload</div>
+      </div>
+      <div style="margin-bottom:8px;">
+        <div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:4px;">Status Callback</div>
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text3);">/inspection/case/:caseId/status  PATCH</div>
+      </div>
+      <!-- JSON payload preview -->
+      <div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:4px;margin-top:10px;">Output Payload 預覽</div>
+      <div style="background:#080a10;border:1px solid var(--border);border-radius:8px;padding:10px;font-size:10px;font-family:'JetBrains Mono',monospace;color:#7dd3fc;line-height:1.8;overflow-x:auto;white-space:pre;" id="apexPayloadPreview"></div>
+    </div>
+
+    <div class="pbox" id="expProg"><div style="font-size:12px;color:var(--text2);display:flex;justify-content:space-between;"><span id="expProgLabel">正在打包…</span><span id="expPct">0%</span></div><div class="ptrack"><div class="pfill" id="expFill"></div></div></div>
+    <button class="ecta" id="exportBtn" onclick="startExport()">⚡ 打包 ZIP 並分享</button>
+    <div style="height:20px;"></div>
+  </div></div>
+  <div class="tbar"><div class="ti" onclick="G('s-home')"><span class="ti-ic">📁</span><span class="ti-lb">案件</span></div><div class="ti active"><span class="ti-ic">📦</span><span class="ti-lb">匯出</span></div><div class="ti"><span class="ti-ic">⚙️</span><span class="ti-lb">設定</span></div></div>
+</div>
+
+<!-- NAME EDIT SHEET (申報) -->
+<div class="shover" id="nameSheet" onclick="closeSheet()">
+  <div class="sh" onclick="event.stopPropagation()">
+    <div class="shh"></div>
+    <div style="font-size:18px;font-weight:900;margin-bottom:3px;" id="neTitle">編輯名稱</div>
+    <div style="font-size:12px;color:var(--text3);margin-bottom:14px;" id="neSub">可加入位置說明等補充文字</div>
+    <input class="neinput" id="neInput" oninput="updatePreview()" placeholder="輸入名稱…" />
+    <div class="ne-preview"><div class="ne-preview-lbl">預覽檔名</div><div class="ne-preview-val" id="nePreview">U2_1外觀_1.jpg</div></div>
+    <button class="mbtn g" onclick="confirmEdit()">✓ 確認</button>
+    <button class="mbtn s" onclick="closeSheet()">取消</button>
+  </div>
+</div>
+
+<!-- EXPORT DONE -->
+<div class="modover" id="expDone">
+  <div class="modsh">
+    <div class="mh"></div>
+    <div style="font-size:48px;text-align:center;margin-bottom:6px;" id="expDoneIcon">📤</div>
+    <div style="font-size:20px;font-weight:900;text-align:center;margin-bottom:5px;" id="expDoneTitle">ZIP 完成</div>
+    <div style="font-size:13px;color:var(--text2);text-align:center;margin-bottom:18px;" id="expDoneSubtitle">0225-A_信義路三段45號B1.zip</div>
+    <div id="expDoneLocal">
+      <button class="mbtn p" onclick="document.getElementById('expDone').classList.remove('vis')">✈️ AirDrop</button>
+      <button class="mbtn s" onclick="document.getElementById('expDone').classList.remove('vis')">📧 郵件</button>
+      <button class="mbtn s" onclick="document.getElementById('expDone').classList.remove('vis')">📁 儲存到檔案</button>
+    </div>
+    <div id="expDoneApex" style="display:none;">
+      <div style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:12px;color:var(--text2);line-height:1.7;">
+        <div style="font-weight:700;color:var(--green);margin-bottom:4px;">✅ 已成功傳回 APEX</div>
+        <div id="apexReturnSummary" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text3);"></div>
+      </div>
+      <button class="mbtn g" onclick="document.getElementById('expDone').classList.remove('vis')">確認</button>
+    </div>
+  </div>
+</div>
+
+</div><!-- phone -->
+
+<div class="screen-nav">
+  <div class="snb active" onclick="G('s-home');sN(this)">01 案件首頁</div>
+  <div class="snb" onclick="G('s-case');sN(this)">02 案件4類</div>
+  <div class="snb" onclick="G('s-shenb');sN(this)">03 申報清單</div>
+  <div class="snb" onclick="G('s-shenb-shoot');sN(this)">04 申報拍攝</div>
+  <div class="snb" onclick="G('s-ar');sN(this)">05 AR</div>
+  <div class="snb" onclick="G('s-stair-setup');sN(this)">06 樓梯設定</div>
+  <div class="snb" onclick="G('s-stair-check');sN(this)">07 ★ 樓梯 inline</div>
+  <div class="snb" onclick="G('s-defect');sN(this)">08 缺失列表</div>
+  <div class="snb" onclick="G('s-defect-shoot');sN(this)">09 ★ 缺失即改名</div>
+  <div class="snb" onclick="G('s-export');sN(this)">10 匯出</div>
+</div>
+</div>
+
+<div class="ann">
+  <div class="acard"><div class="atitle">★ 樓梯 inline（07）</div>點任一格子 → 底部面板立刻滑上來，直接顯示「📷 拍攝」+「完成 ✓」。清單全程可見，方便確認哪格還沒拍。拍完一格「完成 ✓」→ 面板收回，格子變綠色 ✅。</div>
+  <div class="acard"><div class="atitle">★ 缺失即改名（09）</div>按「📷 拍攝」→ 照片加入縮圖列 → 面板自動從底部彈出，輸入框已 focus，直接打說明（如「2F 西側」）。打完按「確認說明」，或「跳過」不加說明，接著繼續拍下一張。縮圖橘框代表有加說明。</div>
+</div>
+</div>
+
+<script>
+// ═══ SLOT DEFINITIONS ═══
+const SLOTS_SIMPLE=[
+  {name:'外觀'},
+  {name:'避難層出入口'},
+  {name:'直通樓梯'},
+  {name:'直通樓梯安全梯'},
+  {name:'緊急發電機'},
+  {name:'避雷針'},
+  {name:'EV'},
+];
+const SLOTS_PUBLIC=[
+  {name:'外觀防火區劃'},
+  {name:'避難層出入口'},
+  {name:'防火區劃防火門窗'},
+  {name:'內部裝修材料分間牆'},
+  {name:'直通樓梯'},
+  {name:'直通樓梯安全梯'},
+  {name:'走廊'},
+  {name:'緊急進口'},
+  {name:'避雷設備'},
+  {name:'緊急供電系統'},
+  {name:'特殊供電'},
+  {name:'燃燒設備'},
+  {name:'EV'},
+];
+let caseMode='simple'; // 'simple' | 'public'
+
+// ═══ STATE ═══
+let shenbSlots=SLOTS_SIMPLE.map((s,i)=>({name:s.name,count:i<3?1:0,done:i<3}));
+let curShenb=-1,ssCount=0;
+
+const AR_SLOTS=[
+  {id:'U91',label:'進出口一',icon:'🚪'},
+  {id:'U92',label:'進出口二',icon:'🚪'},
+  {id:'U93',label:'現場無積水狀況',icon:'💧'},
+  {id:'U94',label:'基本照明',icon:'💡'},
+];
+let arDone=[true,true,false,false],arIdx=-1,arCount=0;
+
+let stairs=[
+  {name:'樓梯A',top:8,bottom:-1,done:{'B1F':true,'1F':true,'2F':true,'3F':false,'4F':false,'5F':false,'6F':false,'7F':false,'8F':false}},
+  {name:'樓梯B',top:5,bottom:1,done:{'1F':true,'2F':true,'3F':false,'4F':false,'5F':false}},
+];
+let stairSI=0,stairFloor=null,fpCount=0;
+let defCount=3,defTotal=3;
+let neCtx='',neIdx=-1;
+// which photo is pending label
+let pendingLabelIdx=-1;
+
+// ═══ UTILS ═══
+function G(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');}
+function sN(el){document.querySelectorAll('.snb').forEach(b=>b.classList.remove('active'));el.classList.add('active');}
+
+function selMode(m){
+  caseMode=m;
+  document.getElementById('mode-simple').classList.toggle('sel',m==='simple');
+  document.getElementById('mode-public').classList.toggle('sel',m==='public');
+  document.getElementById('radio-simple').textContent=m==='simple'?'●':'○';
+  document.getElementById('radio-public').textContent=m==='public'?'●':'○';
+}
+
+function createCase(){
+  // reset shenbSlots from chosen mode
+  const template=caseMode==='public'?SLOTS_PUBLIC:SLOTS_SIMPLE;
+  shenbSlots=template.map(s=>({name:s.name,count:0,done:false}));
+  // update mode labels
+  const badge=caseMode==='public'?'🏛️ 公安':'📋 簡易';
+  const cls=caseMode==='public'?'public':'simple';
+  ['caseModeLabel','shenbModeLabel'].forEach(id=>{
+    const el=document.getElementById(id);
+    el.textContent=badge;
+    el.className='mode-badge '+cls;
+  });
+  buildShenbList();
+  G('s-case');
+}
+
+// ═══ 申報 ═══
+function buildShenbList(){
+  const list=document.getElementById('shenbList');list.innerHTML='';
+  const done=shenbSlots.filter(s=>s.done).length,total=shenbSlots.length;
+  document.getElementById('shenbProgFill').style.width=(done/total*100)+'%';
+  document.getElementById('shenbProgText').textContent=done+' / '+total;
+  shenbSlots.forEach((slot,i)=>{
+    const multi=slot.count>1;
+    const d=document.createElement('div');
+    d.className='sslot'+(slot.done?' captured':'')+(multi?' has-multi':'');
+    d.innerHTML=`<div class="sslot-row" onclick="startShenb(${i})"><div class="sslot-seq">${i+1}</div><div class="sslot-body"><div class="sslot-code">U2_${i+1}${slot.name}_${i+1}</div><div class="sslot-name">${slot.name}</div><div class="sslot-tags">${slot.done?`<span class="stag g">✓ ${slot.count}張</span>`:''} ${multi?`<span class="stag o">多×${slot.count-1}</span>`:''}</div></div><div class="sslot-actions"><div class="slot-btn edit" onclick="event.stopPropagation();openNameEdit('shenb-list',${i})">✏️</div><div class="slot-btn cam" onclick="event.stopPropagation();startShenb(${i})">📷</div></div></div>`;
+    list.appendChild(d);
+  });
+}
+function addEV(){shenbSlots.push({name:'EV',count:0,done:false});buildShenbList();}
+function startShenb(i){
+  curShenb=i;ssCount=shenbSlots[i].count;
+  const slot=shenbSlots[i];
+  document.getElementById('ssCode').textContent='U2_'+(i+1)+slot.name+'_'+(i+1);
+  document.getElementById('ssName').textContent=slot.name;
+  updateShenbPath();
+  document.getElementById('ssCount').textContent=ssCount;
+  if(ssCount>1){document.getElementById('ssMultiSpan').style.display='inline';document.getElementById('ssMultiN').textContent=ssCount-1;document.getElementById('ssMultiBanner').style.display='block';updateMultiBanner();}
+  else{document.getElementById('ssMultiSpan').style.display='none';document.getElementById('ssMultiBanner').style.display='none';}
+  const strip=document.getElementById('ssStrip');strip.innerHTML='<div class="madd" onclick="doShenbShoot()">📷</div>';
+  for(let p=ssCount;p>=1;p--){const t=document.createElement('div');t.className='mthumb'+(p>1?' multi':'');t.innerHTML=`🏢<span class="n">#${p}</span>`;strip.insertBefore(t,strip.firstChild);}
+  G('s-shenb-shoot');
+}
+function updateShenbPath(){
+  const i=curShenb,slot=shenbSlots[i];
+  const fname=ssCount>1?`U2_${i+1}${slot.name}_${ssCount}.jpg`:`U2_${i+1}${slot.name}_1.jpg`;
+  const folder=ssCount>1?'申報 / 多 / ':'申報 / ';
+  document.getElementById('ssPath').textContent='📁 '+folder+fname;
+}
+function updateMultiBanner(){
+  const i=curShenb,slot=shenbSlots[i];
+  document.getElementById('ssMultiPath').textContent='📁 申報 / 多 / U2_'+(i+1)+slot.name+'_'+(ssCount+1)+'.jpg';
+}
+function doShenbShoot(){
+  ssCount++;
+  const strip=document.getElementById('ssStrip'),add=strip.querySelector('.madd');
+  const t=document.createElement('div');t.className='mthumb new'+(ssCount>1?' multi':'');
+  t.innerHTML=`🏢<span class="n">#${ssCount}</span>`;strip.insertBefore(t,add);
+  document.getElementById('ssCount').textContent=ssCount;
+  if(ssCount>1){document.getElementById('ssMultiSpan').style.display='inline';document.getElementById('ssMultiN').textContent=ssCount-1;document.getElementById('ssMultiBanner').style.display='block';updateMultiBanner();}
+  updateShenbPath();strip.scrollLeft=strip.scrollWidth;
+  if(curShenb>=0){shenbSlots[curShenb].count=ssCount;shenbSlots[curShenb].done=true;}
+}
+function markShenbDone(){
+  if(curShenb>=0){shenbSlots[curShenb].count=ssCount;shenbSlots[curShenb].done=true;}
+  buildShenbList();
+  const next=shenbSlots.findIndex((s,i)=>!s.done&&i>curShenb);
+  const any=shenbSlots.findIndex(s=>!s.done);
+  if(next>=0)setTimeout(()=>startShenb(next),150);
+  else if(any>=0)setTimeout(()=>startShenb(any),150);
+  else G('s-shenb');
+}
+
+// ═══ AR ═══
+function buildArGrid(){
+  const g=document.getElementById('arGrid');g.innerHTML='';
+  const done=arDone.filter(Boolean).length;
+  document.getElementById('arProgFill').style.width=(done/4*100)+'%';
+  document.getElementById('arProgText').textContent=done+' / 4';
+  AR_SLOTS.forEach((s,i)=>{
+    const d=arDone[i];
+    const el=document.createElement('div');el.className='ar-slot'+(d?' captured':'');
+    el.innerHTML=`<div class="ar-slot-num">${s.id}</div><div class="ar-slot-body"><div class="ar-slot-label">${s.label}</div><div class="ar-slot-sub">${d?'✓ 已拍攝':'點擊拍攝'}</div></div><div class="ar-slot-act">${d?'✓':'📷'}</div>`;
+    el.onclick=()=>startAr(i);g.appendChild(el);
+  });
+}
+function startAr(i){
+  arIdx=i;arCount=0;const s=AR_SLOTS[i];
+  document.getElementById('arShootSub').textContent=s.id+' '+s.label;
+  document.getElementById('arShootNum').textContent=s.id;
+  document.getElementById('arShootIcon').textContent=['🚪','🚪','💧','💡'][i];
+  document.getElementById('arShootLabel').textContent=s.label;
+  document.getElementById('arShootPath').textContent='📁 AR / '+s.id+'_'+s.label+'.jpg';
+  document.getElementById('arCount').textContent='0';
+  const strip=document.getElementById('arStrip');
+  strip.innerHTML='<div class="madd" style="border-color:rgba(139,91,246,.4);" onclick="doArShoot()">📷</div>';
+  if(arDone[i]){const t=document.createElement('div');t.className='mthumb';t.innerHTML='📐<span class="n">#1</span>';strip.insertBefore(t,strip.firstChild);arCount=1;document.getElementById('arCount').textContent='1';}
+  G('s-ar-shoot');
+}
+function doArShoot(){
+  arCount++;const strip=document.getElementById('arStrip'),add=strip.querySelector('.madd');
+  const t=document.createElement('div');t.className='mthumb new';t.innerHTML=`📐<span class="n">#${arCount}</span>`;
+  strip.insertBefore(t,add);document.getElementById('arCount').textContent=arCount;strip.scrollLeft=strip.scrollWidth;
+}
+function markArDone(){
+  if(arIdx>=0)arDone[arIdx]=true;buildArGrid();
+  const next=arDone.findIndex((d,i)=>!d&&i>arIdx);
+  const any=arDone.findIndex(d=>!d);
+  if(next>=0)setTimeout(()=>startAr(next),200);
+  else if(any>=0)setTimeout(()=>startAr(any),200);
+  else G('s-ar');
+}
+
+// ═══ STAIRCASE (INLINE PANEL) ═══
+function pF(v){const s=v.toString().trim().toUpperCase();if(s.startsWith('B'))return-parseInt(s.slice(1))||0;const n=parseInt(s);return isNaN(n)?0:n;}
+function fF(n){return n<0?'B'+Math.abs(n)+'F':n+'F';}
+function getFloors(st){const f=[];for(let x=st.top;x>=st.bottom;x--){if(x===0)continue;f.push(fF(x));}return f;}
+function buildStairSetup(){
+  const list=document.getElementById('stairSetupList');list.innerHTML='';
+  stairs.forEach((s,si)=>{
+    const floors=getFloors(s);
+    const c=document.createElement('div');c.className='stair-setup-card';
+    c.innerHTML=`<div class="stair-setup-hdr"><div class="stair-setup-num">${String.fromCharCode(65+si)}</div><input style="flex:1;background:transparent;border:none;outline:none;font-size:15px;font-weight:700;color:var(--text);font-family:'Noto Sans TC',sans-serif;" value="${s.name}" onchange="stairs[${si}].name=this.value;buildStairChecklist()" /><div class="stair-setup-del" onclick="stairs.splice(${si},1);buildStairSetup();buildStairChecklist()">✕</div></div><div class="stair-setup-body"><div style="font-size:11px;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-bottom:8px;">樓層範圍（高→低）</div><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;"><span style="font-size:11px;color:var(--text3);font-family:'JetBrains Mono',monospace;">高</span><input class="floor-input" value="${fF(s.top)}" id="t${si}" onchange="updSF(${si})" /><span style="color:var(--text3);">→</span><input class="floor-input" value="${fF(s.bottom)}" id="b${si}" onchange="updSF(${si})" /><span style="font-size:11px;color:var(--text3);font-family:'JetBrains Mono',monospace;">低</span></div><div style="display:flex;flex-wrap:wrap;gap:5px;" id="fp${si}">${floors.map(f=>`<div class="fchip">${f}</div>`).join('')}</div></div>`;
+    list.appendChild(c);
+  });
+}
+function updSF(si){
+  stairs[si].top=pF(document.getElementById('t'+si).value);
+  stairs[si].bottom=pF(document.getElementById('b'+si).value);
+  const floors=getFloors(stairs[si]),nd={};floors.forEach(f=>{nd[f]=stairs[si].done[f]||false;});stairs[si].done=nd;
+  const fp=document.getElementById('fp'+si);if(fp)fp.innerHTML=floors.map(f=>`<div class="fchip">${f}</div>`).join('');
+  buildStairChecklist();
+}
+function addStair(){stairs.push({name:'樓梯'+String.fromCharCode(65+stairs.length),top:5,bottom:1,done:{'1F':false,'2F':false,'3F':false,'4F':false,'5F':false}});buildStairSetup();buildStairChecklist();}
+function getTotals(){let t=0,d=0;stairs.forEach(s=>{Object.values(s.done).forEach(v=>{t++;if(v)d++;});});return{t,d};}
+
+function buildStairChecklist(){
+  const content=document.getElementById('stairCheckContent');content.innerHTML='';
+  const{t,d}=getTotals();
+  document.getElementById('checkDone').textContent=d;
+  document.getElementById('checkTotal').textContent=t;
+  document.getElementById('checkFill').style.width=t?(d/t*100)+'%':'0%';
+  document.getElementById('checkText').textContent=d+'/'+t;
+  stairs.forEach((stair,si)=>{
+    const floors=getFloors(stair),sd=Object.values(stair.done).filter(Boolean).length;
+    const g=document.createElement('div');g.className='stair-group';
+    g.innerHTML=`<div class="stair-group-hdr"><div class="stair-group-num">${String.fromCharCode(65+si)}</div><div style="font-size:14px;font-weight:900;flex:1;">${stair.name}</div><div style="font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text3);">${sd}/${floors.length}</div></div><div class="floor-grid" id="fg${si}"></div>`;
+    content.appendChild(g);
+    const grid=g.querySelector('.floor-grid');
+    floors.forEach(floor=>{
+      const isDone=stair.done[floor]||false;
+      const isActive=(stairSI===si&&stairFloor===floor&&document.getElementById('floorPanel').classList.contains('open'));
+      const cell=document.createElement('div');
+      cell.className='fcell'+(isDone?' done':'')+(isActive?' active':'');
+      cell.innerHTML=`<div style="font-size:18px;">${isDone?'✅':'🏗️'}</div><div class="fcell-name">${floor}</div><div class="fcell-status">${isDone?'完成':'未拍'}</div>${isDone?'<div class="fcheck">✓</div>':''}`;
+      cell.onclick=()=>openFloorPanel(si,floor);
+      grid.appendChild(cell);
+    });
+  });
+}
+
+function openFloorPanel(si,floor){
+  stairSI=si;stairFloor=floor;fpCount=stairs[si].done[floor]?1:0;
+  const label=stairs[si].name+' · '+floor;
+  document.getElementById('fpTitle').textContent=label;
+  document.getElementById('fpCount').textContent=fpCount+' 張';
+  document.getElementById('fpPath').textContent='📁 樓梯 / '+stairs[si].name+' / '+floor+'.jpg';
+  // strip
+  const strip=document.getElementById('fpStrip');strip.innerHTML='';
+  if(fpCount>0){const t=document.createElement('div');t.className='mthumb';t.innerHTML='🏗️<span class="n">#1</span>';strip.appendChild(t);}
+  document.getElementById('floorPanel').classList.add('open');
+  document.getElementById('stairHint').textContent='● 拍攝中：'+label;
+  buildStairChecklist(); // re-render to mark active cell
+}
+function doFloorShoot(){
+  fpCount++;
+  const strip=document.getElementById('fpStrip');
+  const t=document.createElement('div');t.className='mthumb new';t.innerHTML=`🏗️<span class="n">#${fpCount}</span>`;
+  strip.appendChild(t);
+  document.getElementById('fpCount').textContent=fpCount+' 張';
+  strip.scrollLeft=strip.scrollWidth;
+}
+function markFloorDone(){
+  if(stairFloor)stairs[stairSI].done[stairFloor]=true;
+  document.getElementById('floorPanel').classList.remove('open');
+  document.getElementById('stairHint').textContent='點格子開始拍攝';
+  buildStairChecklist();
+}
+
+// ═══ DEFECT ═══
+let defLabels={}; // photoIdx -> label
+let recentLabels=[]; // most recent space names, max 5
+let lastFloor=''; // remembered across shots
+function swDef(el,label){
+  document.querySelectorAll('.qschip').forEach(c=>c.classList.remove('active'));el.classList.add('active');
+  document.getElementById('defCtx').textContent=label;defCount=0;defTotal=0;
+  document.getElementById('defCount').textContent=0;document.getElementById('defTotalLbl').textContent=0;
+  document.getElementById('defStrip').querySelectorAll('.mthumb').forEach(t=>t.remove());
+  const p=label.split(' / ');document.getElementById('defNameDisplay').textContent=p[1]||p[0];
+  document.getElementById('defPath').textContent='📁 缺失 / 防火門 / 01_'+(p[1]||p[0])+'.jpg';
+  defLabels={};
+}
+function doDefShoot(){
+  // 1. simulate camera — add photo to strip
+  defCount++;defTotal++;
+  const strip=document.getElementById('defStrip'),add=strip.querySelector('.madd');
+  const idx=defCount-1;
+  const t=document.createElement('div');t.className='mthumb new';t.id='dthumb'+idx;
+  t.innerHTML=`🚪<span class="n">#${defCount}</span>`;
+  strip.insertBefore(t,add);
+  document.getElementById('defCount').textContent=defCount;
+  document.getElementById('defTotalLbl').textContent=defTotal;
+  const p=document.getElementById('defCtx').textContent.split(' / ');
+  document.getElementById('defPath').textContent='📁 缺失 / 防火門 / '+String(defCount+1).padStart(2,'0')+'_'+(p[1]||p[0])+'.jpg';
+  strip.scrollLeft=strip.scrollWidth;
+
+  // 2. open label panel right away
+  pendingLabelIdx=idx;
+  const catName=document.getElementById('defCtx').textContent;
+  const partName=catName.split(' / ');
+  document.getElementById('lpPhotoLabel').textContent=catName;
+  document.getElementById('lpFname').textContent=String(defCount).padStart(2,'0')+'_'+(partName[1]||partName[0])+'.jpg';
+  // clear inputs, keep last floor as default
+  document.getElementById('lpFloor').value=lastFloor;
+  document.getElementById('lpSpace').value='';
+  updateLpPreview();
+  // render recent SPACE chips
+  const recentWrap=document.getElementById('lpRecent');
+  const chipsEl=document.getElementById('lpRecentChips');
+  if(recentLabels.length>0){
+    recentWrap.style.display='block';
+    chipsEl.innerHTML='';
+    recentLabels.forEach(lbl=>{
+      const chip=document.createElement('div');chip.className='rc';
+      chip.innerHTML=`<span class="rc-arrow">↵</span>${lbl}`;
+      chip.onclick=()=>{
+        document.getElementById('lpSpace').value=lbl;
+        updateLpPreview();
+        document.getElementById('lpSpace').focus();
+      };
+      chipsEl.appendChild(chip);
+    });
+  } else {
+    recentWrap.style.display='none';
+  }
+  setTimeout(()=>{
+    document.getElementById('labelPanel').classList.add('open');
+    // focus floor if empty, else space
+    setTimeout(()=>{
+      const fl=document.getElementById('lpFloor').value;
+      if(!fl) document.getElementById('lpFloor').focus();
+      else { const sp=document.getElementById('lpSpace'); sp.focus(); sp.setSelectionRange(0,sp.value.length); }
+    },400);
+  },100);
+}
+function adjFloor(delta){
+  const inp=document.getElementById('lpFloor');
+  const raw=inp.value.trim();
+  // parse: "B2" → -2, "3" → 3, "" → use lastFloor or 1
+  let n;
+  if(raw===''){
+    // try to parse from lastFloor "2F"→2, "B1F"→-1
+    const lf=lastFloor.toUpperCase();
+    if(lf.startsWith('B')) n=-parseInt(lf.slice(1))||1;
+    else n=parseInt(lf)||1;
+  } else {
+    const up=raw.toUpperCase();
+    if(up.startsWith('B')) n=-parseInt(up.slice(1))||1;
+    else n=parseInt(raw)||0;
+  }
+  n+=delta;
+  if(n===0) n=delta>0?1:-1; // skip 0
+  inp.value=n<0?'B'+Math.abs(n):String(n);
+  updateLpPreview();
+}
+function floorDisplay(raw){
+  // raw input "2"→"2F", "B1"→"B1F", ""→""
+  if(!raw) return '';
+  const up=raw.trim().toUpperCase();
+  if(up.startsWith('B')){const n=parseInt(up.slice(1));return isNaN(n)?up:'B'+n+'F';}
+  const n=parseInt(raw);return isNaN(n)?raw:n+'F';
+}
+function updateLpPreview(){
+  const floorRaw=document.getElementById('lpFloor').value.trim();
+  const space=document.getElementById('lpSpace').value.trim();
+  const floorFmt=floorDisplay(floorRaw);
+  const p=document.getElementById('defCtx').textContent.split(' / ');
+  const base=String(defCount).padStart(2,'0')+'_'+(p[1]||p[0]);
+  const suffix=[floorFmt,space].filter(Boolean).join('_');
+  const fname=suffix?base+'_'+suffix+'.jpg':base+'.jpg';
+  document.getElementById('lpFnamePreview').textContent='📄 '+fname;
+}
+function confirmLabel(){
+  const floorRaw=document.getElementById('lpFloor').value.trim();
+  const space=document.getElementById('lpSpace').value.trim();
+  const floorFmt=floorDisplay(floorRaw);
+  const combined=[floorFmt,space].filter(Boolean).join('_');
+  // remember last floor (raw) for next shot
+  if(floorRaw) lastFloor=floorRaw;
+  const thumb=document.getElementById('dthumb'+pendingLabelIdx);
+  if(combined&&thumb){
+    defLabels[pendingLabelIdx]=combined;
+    // save SPACE only to recent (dedup, most recent first, max 5)
+    if(space){
+      recentLabels=recentLabels.filter(l=>l!==space);
+      recentLabels.unshift(space);
+      if(recentLabels.length>5)recentLabels=recentLabels.slice(0,5);
+    }
+    // update thumb
+    thumb.classList.add('has-note');
+    let lbl=thumb.querySelector('.lbl');
+    if(!lbl){lbl=document.createElement('span');lbl.className='lbl';thumb.appendChild(lbl);}
+    lbl.textContent=combined;
+  }
+  closeLabelPanel();
+}
+function skipLabel(){closeLabelPanel();}
+function closeLabelPanel(){
+  document.getElementById('labelPanel').classList.remove('open');
+  document.getElementById('lpSpace').value='';
+  // floor input keeps its value for next shot
+}
+
+// ═══ NAME EDIT (申報) ═══
+function openNameEdit(ctx,idx){
+  neCtx=ctx;neIdx=idx;
+  let title,sub,cur,prev;
+  if(ctx==='shenb-list'){const s=shenbSlots[idx];title='編輯項目名稱';sub=`第 ${idx+1} 項 · 目前：${s.name}`;cur=s.name;prev=`U2_${idx+1}${cur}_${idx+1}.jpg`;}
+  else{const s=shenbSlots[curShenb];title='編輯此項名稱';sub='在拍攝中改名';cur=s.name;prev=`U2_${curShenb+1}${cur}_1.jpg`;}
+  document.getElementById('neTitle').textContent=title;
+  document.getElementById('neSub').textContent=sub;
+  document.getElementById('neInput').value=cur;
+  document.getElementById('nePreview').textContent=prev;
+  document.getElementById('nameSheet').classList.add('vis');
+  setTimeout(()=>document.getElementById('neInput').focus(),300);
+}
+function updatePreview(){
+  const v=document.getElementById('neInput').value||'…';
+  const i=neCtx==='shenb-list'?neIdx:curShenb;
+  document.getElementById('nePreview').textContent=`U2_${i+1}${v}_${i+1}.jpg`;
+}
+function confirmEdit(){
+  const v=document.getElementById('neInput').value.trim();if(!v){closeSheet();return;}
+  if(neCtx==='shenb-list'){shenbSlots[neIdx].name=v;buildShenbList();}
+  else if(neCtx==='shenb-shoot'){shenbSlots[curShenb].name=v;document.getElementById('ssName').textContent=v;document.getElementById('ssCode').textContent='U2_'+(curShenb+1)+v+'_'+(curShenb+1);updateShenbPath();}
+  closeSheet();
+}
+function closeSheet(){document.getElementById('nameSheet').classList.remove('vis');}
+
+// ═══ EXPORT ═══
+function selE(el){
+  document.querySelectorAll('.eopt').forEach(o=>o.classList.remove('sel'));
+  el.classList.add('sel');
+  const mode=el.dataset.mode;
+  const apexCfg=document.getElementById('apexOutputConfig');
+  const btn=document.getElementById('exportBtn');
+  if(mode==='apex'){
+    apexCfg.style.display='block';
+    btn.textContent='⚡ 打包並傳回 APEX';
+    updateApexPayloadPreview();
+  } else {
+    apexCfg.style.display='none';
+    btn.textContent='⚡ 打包 ZIP 並分享';
+  }
+}
+function updateApexPayloadPreview(){
+  const payload=APEXBridge.buildOutputPayload();
+  document.getElementById('apexPayloadPreview').textContent=JSON.stringify(payload,null,2);
+}
+function startExport(){
+  const mode=document.querySelector('.eopt.sel')?.dataset?.mode||'local';
+  const prog=document.getElementById('expProg'),fill=document.getElementById('expFill'),lbl=document.getElementById('expPct');
+  document.getElementById('expProgLabel').textContent=mode==='apex'?'正在傳送至 APEX…':'正在打包…';
+  prog.classList.add('show');let p=0;
+  const iv=setInterval(()=>{p+=Math.random()*14;if(p>=100){p=100;clearInterval(iv);
+    setTimeout(()=>{
+      prog.classList.remove('show');
+      if(mode==='apex') APEXBridge.pushToAPEX();
+      else showLocalDone();
+    },300);
+  }fill.style.width=p+'%';lbl.textContent=Math.round(p)+'%';},110);
+}
+function showLocalDone(){
+  document.getElementById('expDoneIcon').textContent='📤';
+  document.getElementById('expDoneTitle').textContent='ZIP 完成';
+  document.getElementById('expDoneSubtitle').textContent='0225-A_信義路三段45號B1.zip';
+  document.getElementById('expDoneLocal').style.display='block';
+  document.getElementById('expDoneApex').style.display='none';
+  document.getElementById('expDone').classList.add('vis');
+}
+
+// ╔══════════════════════════════════════════════════════════════╗
+// ║  APEX BRIDGE — 所有 APEX 接口統一在此管理                    ║
+// ║  INPUT  : loadFromURL() · loadFromAPI()                      ║
+// ║  OUTPUT : buildOutputPayload() · pushToAPEX()                ║
+// ╚══════════════════════════════════════════════════════════════╝
+const APEXBridge = {
+
+  // ── 設定 ──────────────────────────────────────────────────────
+  config: {
+    baseUrl: '',          // APEX ORDS base URL
+    // ↓ 實際串接時換成真實 endpoint
+    uploadEndpoint:  '/inspection/case/{caseId}/upload',   // POST multipart ZIP
+    statusEndpoint:  '/inspection/case/{caseId}/status',   // PATCH JSON
+    caseEndpoint:    '/inspection/cases/{caseId}',         // GET 案件資料
+    token: '',            // Bearer token (由 APEX session 帶入)
+  },
+
+  setBaseUrl(url){ this.config.baseUrl=url; },
+
+  // ── INPUT：從 URL 參數讀取 APEX 傳來的案件 ────────────────────
+  // APEX 端用法（Universal Theme 外連 URL）：
+  //   https://yourapp.com/inspect.html
+  //     ?apex_origin=https://apex.example.com/ords
+  //     &case_id=0225-A
+  //     &address=信義路三段45號B1
+  //     &mode=public
+  //     &token=xxxxxxxx
+  //     &stairs=[{"name":"樓梯A","top":8,"bottom":-1}]
+  loadFromURL(){
+    const p=new URLSearchParams(window.location.search);
+    const origin=p.get('apex_origin');
+    const caseId=p.get('case_id');
+    const address=p.get('address');
+    const mode=p.get('mode')||'simple';
+    const token=p.get('token');
+    const stairsRaw=p.get('stairs');
+
+    if(!caseId) return false; // 沒有帶參數，走一般獨立模式
+
+    // 套用設定
+    if(origin) this.config.baseUrl=origin;
+    if(token)  this.config.token=token;
+
+    // 更新 UI
+    document.getElementById('expCaseName').textContent=address||caseId;
+    document.getElementById('expCaseMeta').textContent='#'+caseId+' · 來源：APEX';
+    const bar=document.getElementById('apexBridgeBar');
+    bar.style.display='flex';
+    document.getElementById('apexOriginLabel').textContent='origin: '+(origin||'(同源)');
+
+    // 套用案件模式
+    caseMode=mode;
+    selMode(mode);
+
+    // 套用樓梯設定（APEX 傳來的 JSON）
+    if(stairsRaw){
+      try{
+        const st=JSON.parse(decodeURIComponent(stairsRaw));
+        stairs=st.map(s=>({
+          name:s.name,
+          top:s.top,
+          bottom:s.bottom||1,
+          done:{}
+        }));
+        // 初始化 done map
+        stairs.forEach(s=>{
+          getFloors(s).forEach(f=>{ s.done[f]=false; });
+        });
+        buildStairSetup();
+        buildStairChecklist();
+      }catch(e){ console.warn('APEX stairs parse error',e); }
+    }
+
+    // 重置申報清單
+    const template=mode==='public'?SLOTS_PUBLIC:SLOTS_SIMPLE;
+    shenbSlots=template.map(s=>({name:s.name,count:0,done:false}));
+    buildShenbList();
+
+    console.log('[APEXBridge] 已從 URL 載入案件：',caseId, mode);
+    return true;
+  },
+
+  // ── INPUT：從 APEX REST 拉案件資料（需網路）────────────────────
+  // 在 APEX ORDS 建立 REST Module：
+  //   Module:   inspection
+  //   Template: cases/{caseId}
+  //   GET Handler returns JSON:
+  //   { caseId, address, mode, stairs:[{name,top,bottom}], apexSessionId }
+  async loadFromAPI(caseId){
+    if(!this.config.baseUrl){ console.warn('[APEXBridge] baseUrl 未設定'); return; }
+    try{
+      const url=this.config.baseUrl+this.config.caseEndpoint.replace('{caseId}',caseId);
+      const res=await fetch(url,{headers:this._headers()});
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      const data=await res.json();
+      console.log('[APEXBridge] loadFromAPI 成功：',data);
+      return data;
+      // 實際使用時在這裡呼叫 applyCase(data)
+    }catch(e){
+      console.error('[APEXBridge] loadFromAPI 失敗：',e);
+    }
+  },
+
+  // ── OUTPUT：組合要傳回 APEX 的 payload ──────────────────────
+  // APEX 端建立 REST Handler：
+  //   Module:    inspection
+  //   Template:  case/{caseId}/upload
+  //   POST Handler: 接收 multipart/form-data
+  //     - file: ZIP binary
+  //     - metadata: JSON string（下方結構）
+  //   在 PL/SQL handler 中：
+  //     apex_zip 解壓 → 依 metadata.files 路徑存入 BLOB table
+  //     更新 INSPECTION_CASE.STATUS = 'COMPLETED'
+  buildOutputPayload(){
+    const doneS=shenbSlots.filter(s=>s.done).length;
+    const totalFloors=Object.values(stairs.reduce((a,s)=>{Object.keys(s.done).forEach(f=>a[f]=1);return a;},{})).length;
+    const doneFloors=stairs.reduce((a,s)=>a+Object.values(s.done).filter(Boolean).length,0);
+    return {
+      schema_version: '1.0',
+      // ── 案件基本資訊（APEX 案件 PK）
+      case_id:    '0225-A',
+      address:    '信義路三段 45 號 B1',
+      mode:       caseMode,
+      inspected_at: new Date().toISOString(),
+      // ── 完成狀態（供 APEX 更新案件進度）
+      progress: {
+        shenb:  { done: doneS,     total: shenbSlots.length },
+        stair:  { done: doneFloors, total: totalFloors },
+        ar:     { done: arDone.filter(Boolean).length, total: 4 },
+        defect: { count: defTotal },
+      },
+      // ── 檔案清單（APEX 解 ZIP 後依此對應 DB 欄位）
+      files: [
+        // 申報
+        ...shenbSlots.filter(s=>s.done).map((s,i)=>({
+          path: `申報/U2_${i+1}${s.name}_1.jpg`,
+          category: 'shenb',
+          slot_index: i+1,
+          slot_name: s.name,
+          extra_count: s.count-1,
+        })),
+        // AR
+        ...AR_SLOTS.map((s,i)=>arDone[i]?{
+          path: `AR/${s.id}_${s.label}.jpg`,
+          category: 'ar',
+          slot_id: s.id,
+        }:null).filter(Boolean),
+        // index.csv
+        { path: 'index.csv', category: 'index' },
+      ],
+      // ── 給 APEX callback 的欄位（PATCH /status 時帶入）
+      apex_callback: {
+        endpoint: this.config.statusEndpoint,
+        fields: {
+          status: 'FIELD_COMPLETE',
+          photo_count: doneS + arDone.filter(Boolean).length + defTotal,
+        }
+      }
+    };
+  },
+
+  // ── OUTPUT：實際 POST 至 APEX ────────────────────────────────
+  async pushToAPEX(){
+    const payload=this.buildOutputPayload();
+    const caseId=payload.case_id;
+    const endpoint=this.config.baseUrl+
+                   this.config.uploadEndpoint.replace('{caseId}',caseId);
+
+    // 模擬傳送（真實環境換成 fetch FormData）
+    // const form=new FormData();
+    // form.append('metadata', JSON.stringify(payload));
+    // form.append('file', zipBlob, caseId+'.zip');
+    // const res=await fetch(endpoint,{method:'POST',headers:this._headers(false),body:form});
+
+    console.log('[APEXBridge] pushToAPEX →',endpoint);
+    console.log('[APEXBridge] payload：',payload);
+
+    // ── 模擬成功回傳 ──
+    setTimeout(()=>{
+      document.getElementById('expDoneIcon').textContent='✅';
+      document.getElementById('expDoneTitle').textContent='已傳回 APEX';
+      document.getElementById('expDoneSubtitle').textContent='案件 #'+caseId+' 更新完成';
+      document.getElementById('apexReturnSummary').textContent=
+        '申報 '+payload.progress.shenb.done+'/'+payload.progress.shenb.total+
+        ' · 樓梯 '+payload.progress.stair.done+'/'+payload.progress.stair.total+
+        ' · AR '+payload.progress.ar.done+'/4'+
+        ' · 缺失 '+payload.progress.defect.count+'張';
+      document.getElementById('expDoneLocal').style.display='none';
+      document.getElementById('expDoneApex').style.display='block';
+      document.getElementById('expDone').classList.add('vis');
+    }, 400);
+  },
+
+  _headers(json=true){
+    const h={'Authorization':'Bearer '+this.config.token};
+    if(json) h['Content-Type']='application/json';
+    return h;
+  }
+};
+
+// ╔══════════════════════════════════════════════════════════════╗
+// ║  INIT                                                        ║
+// ╚══════════════════════════════════════════════════════════════╝
+recentLabels=['西側','入口','北側','東側'];
+lastFloor='2';
+buildShenbList();buildArGrid();buildStairSetup();buildStairChecklist();
+
+// 嘗試從 URL 參數載入 APEX 案件（有帶 case_id 才作用）
+APEXBridge.loadFromURL();
+
+// 更新 payload preview（初始）
+updateApexPayloadPreview();
+</script>
+</body>
+</html>
