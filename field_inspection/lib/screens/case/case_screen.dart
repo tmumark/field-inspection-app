@@ -3,10 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants/colors.dart';
-import '../../models/ar_slot.dart';
 import '../../models/case_model.dart';
-import '../../models/shenb_slot.dart';
-import '../../models/stair_model.dart';
 import '../../providers/ar_provider.dart';
 import '../../providers/case_provider.dart';
 import '../../providers/defect_provider.dart';
@@ -84,13 +81,6 @@ class _CaseContent extends ConsumerWidget {
     final defectUploaded = defectPhotos.where((p) => p.isUploaded).length;
     final pendingUploads = ref.watch(pendingUploadsForCaseProvider(caseId));
     final failedUploads = ref.watch(failedUploadsForCaseProvider(caseId));
-    final nextStep = _resolveNextStep(
-      caseId: caseId,
-      shenbSlots: shenbSlots,
-      arSlots: arSlots,
-      stairs: stairs,
-      defectTotal: defectTotal,
-    );
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -139,12 +129,7 @@ class _CaseContent extends ConsumerWidget {
               children: [
                 _CaseInfoCard(caseModel: caseModel),
                 const SizedBox(height: 12),
-                _NextStepCard(
-                  step: nextStep,
-                  onTap: () => context.go(nextStep.path),
-                ),
                 if (pendingUploads > 0 || failedUploads > 0) ...[
-                  const SizedBox(height: 10),
                   _UploadStatusCard(
                     pending: pendingUploads,
                     failed: failedUploads,
@@ -213,7 +198,9 @@ class _CaseContent extends ConsumerWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 12),
+                _NotesEditorRow(caseModel: caseModel),
+                const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
@@ -270,12 +257,9 @@ class _CaseInfoCard extends StatelessWidget {
               Icons.person_outline,
               '${caseModel.contactPerson} ${caseModel.contactPhone ?? ''}',
             ),
-          if (caseModel.notes != null)
-            _InfoRow(Icons.notes_outlined, caseModel.notes!),
           if (caseModel.address == null &&
               caseModel.inspectionDate == null &&
-              caseModel.contactPerson == null &&
-              caseModel.notes == null)
+              caseModel.contactPerson == null)
             const Text(
               '尚無詳細資訊',
               style: TextStyle(color: AppColors.text3, fontSize: 13),
@@ -283,6 +267,197 @@ class _CaseInfoCard extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _NotesEditorRow extends ConsumerWidget {
+  final CaseModel caseModel;
+
+  const _NotesEditorRow({required this.caseModel});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final note = caseModel.notes?.trim() ?? '';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.notes_outlined, size: 14, color: AppColors.text3),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              note.isEmpty ? '尚未填寫備註' : note,
+              style: TextStyle(
+                fontSize: 13,
+                color: note.isEmpty ? AppColors.text3 : AppColors.text2,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: () => context.push('/case/${caseModel.id}/notes'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.accent,
+              side: BorderSide(color: AppColors.accent.withValues(alpha: 0.5)),
+              minimumSize: const Size(0, 28),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            child: const Text(
+              '備註',
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class CaseNotesScreen extends ConsumerStatefulWidget {
+  final String caseId;
+
+  const CaseNotesScreen({super.key, required this.caseId});
+
+  @override
+  ConsumerState<CaseNotesScreen> createState() => _CaseNotesScreenState();
+}
+
+class _CaseNotesScreenState extends ConsumerState<CaseNotesScreen> {
+  final _controller = TextEditingController();
+  bool _initialized = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cases = ref.watch(casesProvider).valueOrNull ?? const <CaseModel>[];
+    final current = cases.cast<CaseModel?>().firstWhere(
+      (c) => c?.id == widget.caseId,
+      orElse: () => null,
+    );
+    if (current == null) {
+      return Scaffold(
+        backgroundColor: AppColors.bg,
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new),
+            onPressed: () => context.pop(),
+          ),
+          title: const Text('備註'),
+        ),
+        body: const Center(
+          child: Text('案件不存在', style: TextStyle(color: AppColors.text2)),
+        ),
+      );
+    }
+
+    if (!_initialized) {
+      _initialized = true;
+      _controller.text = current.notes ?? '';
+    }
+
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new),
+          onPressed: () => context.pop(),
+        ),
+        title: const Text(
+          '備註事項',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => _save(context, current),
+            child: Text(
+              _saving ? '儲存中…' : '儲存',
+              style: TextStyle(
+                color: _saving ? AppColors.text3 : AppColors.accent,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              current.name,
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppColors.text2,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                autofocus: true,
+                maxLines: null,
+                expands: true,
+                textAlignVertical: TextAlignVertical.top,
+                style: const TextStyle(
+                  color: AppColors.text,
+                  fontSize: 15,
+                  height: 1.5,
+                ),
+                decoration: const InputDecoration(
+                  hintText: '輸入備註事項…',
+                  alignLabelWithHint: true,
+                  contentPadding: EdgeInsets.fromLTRB(14, 14, 14, 14),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _saving ? null : () => _save(context, current),
+                icon: const Icon(Icons.check),
+                label: Text(
+                  _saving ? '儲存中…' : '儲存備註',
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accent,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _save(BuildContext context, CaseModel current) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final note = _controller.text.trim();
+      await ref
+          .read(firestoreServiceProvider)
+          .updateCase(current.copyWith(notes: note.isEmpty ? null : note));
+      if (context.mounted) context.pop();
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 }
 
@@ -400,137 +575,6 @@ class _CategoryTile extends StatelessWidget {
                 emptyLabel,
                 style: TextStyle(fontSize: 11, color: AppColors.text3),
               ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-_NextStep _resolveNextStep({
-  required String caseId,
-  required List<ShenbSlot> shenbSlots,
-  required List<ArSlot> arSlots,
-  required List<Stair> stairs,
-  required int defectTotal,
-}) {
-  for (final s in shenbSlots) {
-    if (s.done == false) {
-      return _NextStep(
-        title: '建議下一步',
-        subtitle: '申報 ${s.index}. ${s.name}',
-        path: '/case/$caseId/shenb/${s.index}',
-        color: AppColors.green,
-      );
-    }
-  }
-  for (final s in arSlots) {
-    if (s.done == false) {
-      return _NextStep(
-        title: '建議下一步',
-        subtitle: 'AR ${s.id} ${s.label}',
-        path: '/case/$caseId/ar/${s.id}',
-        color: AppColors.purple,
-      );
-    }
-  }
-  if (stairs.isEmpty) {
-    return _NextStep(
-      title: '建議下一步',
-      subtitle: '先設定樓梯名稱與樓層',
-      path: '/case/$caseId/stair-setup',
-      color: AppColors.accent,
-    );
-  }
-  for (final stair in stairs) {
-    for (final floor in stair.allFloors) {
-      if (stair.isFloorDone(floor) == false) {
-        return _NextStep(
-          title: '建議下一步',
-          subtitle: '樓梯 ${stair.name} · $floor',
-          path: '/case/$caseId/stair-check',
-          color: AppColors.accent,
-        );
-      }
-    }
-  }
-  if (defectTotal == 0) {
-    return _NextStep(
-      title: '流程完成',
-      subtitle: '可直接上傳 / 繳交（若有缺失可再補拍）',
-      path: '/case/$caseId/export',
-      color: AppColors.green,
-    );
-  }
-  return _NextStep(
-    title: '流程完成',
-    subtitle: '前往上傳 / 繳交',
-    path: '/case/$caseId/export',
-    color: AppColors.green,
-  );
-}
-
-class _NextStep {
-  final String title;
-  final String subtitle;
-  final String path;
-  final Color color;
-  const _NextStep({
-    required this.title,
-    required this.subtitle,
-    required this.path,
-    required this.color,
-  });
-}
-
-class _NextStepCard extends StatelessWidget {
-  final _NextStep step;
-  final VoidCallback onTap;
-
-  const _NextStepCard({required this.step, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: step.color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: step.color.withValues(alpha: 0.3)),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.flag_outlined, size: 17, color: step.color),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    step.title,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: step.color,
-                      fontFamily: 'JetBrains Mono',
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    step.subtitle,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.text,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right, color: step.color),
           ],
         ),
       ),

@@ -55,42 +55,124 @@ String adjFloor(String current, int delta) {
 }
 
 /// 申報 第1張：`U2_{index}{name}_{index}.JPG`
-/// 例：index=1, name='外觀' → 'U2_1外觀_1.JPG'
-String buildShenbFilename(int slotIndex, String slotName, int photoNumber) {
-  return 'U2_$slotIndex${slotName}_$photoNumber.JPG';
+/// 例：index=2, name='避難層出入口' → 'U2_2避難層出入口_2.JPG'
+String buildShenbFilename(int slotIndex, String slotName) {
+  return 'U2_$slotIndex${slotName}_$slotIndex.JPG';
 }
 
-/// 申報 多張（第2張起）：`多_{name}.JPG`
-/// 若同一名稱有多張，呼叫端需自行加序號（如 '多_外觀1.JPG'）
-String buildShenbMultiFilename(String slotName, int multiIndex) {
-  if (multiIndex <= 1) {
-    return '多_$slotName.JPG';
+/// 轉成民國年：2025 -> 114, 2026 -> 115
+int rocYear(DateTime time) => time.year - 1911;
+
+String _stripJpgExtension(String filename) {
+  if (filename.toUpperCase().endsWith('.JPG')) {
+    return filename.substring(0, filename.length - 4);
   }
-  return '多_$slotName${multiIndex - 1}.JPG';
+  return filename;
 }
 
-/// AR：`{slotId}{label}.JPG`
-/// 例：slotId='U91', label='進出口一' → 'U91進出口一.JPG'
+/// 多資料夾首張重複：`{民國年}多_{原主檔名}.JPG`
+/// 例：base='U2_2避難層出入口_2.JPG' -> '114多_U2_2避難層出入口_2.JPG'
+String buildYearPrefixedBaseFilename(
+  String baseFilename, {
+  DateTime? capturedAt,
+}) {
+  final year = rocYear(capturedAt ?? DateTime.now());
+  final baseNoExt = _stripJpgExtension(baseFilename);
+  return '$year多_$baseNoExt.JPG';
+}
+
+/// 多資料夾後續重複：`{民國年}多_{名稱}{序號}.JPG`（序號從 2 開始）
+/// 例：name='避難層出入口', counter=2 -> '114多_避難層出入口2.JPG'
+String buildYearPrefixedCounterFilename(
+  String name,
+  int counter, {
+  DateTime? capturedAt,
+}) {
+  final year = rocYear(capturedAt ?? DateTime.now());
+  final safeCounter = counter <= 1 ? 2 : counter;
+  return '$year多_${name.trim()}$safeCounter.JPG';
+}
+
+/// 申報多張：
+/// 第2拍：`{民國年}多_{主檔名}.JPG`
+/// 第3拍起：`{民國年}多_{子項名稱}{2..n}.JPG`
+String buildShenbMultiFilename(
+  String baseFilename,
+  String slotName,
+  int duplicateIndex, {
+  DateTime? capturedAt,
+}) {
+  if (duplicateIndex <= 1) {
+    return buildYearPrefixedBaseFilename(baseFilename, capturedAt: capturedAt);
+  }
+  return buildYearPrefixedCounterFilename(
+    slotName,
+    duplicateIndex,
+    capturedAt: capturedAt,
+  );
+}
+
+/// AR 多張命名規則（同申報）
+String buildArMultiFilename(
+  String baseFilename,
+  String label,
+  int duplicateIndex, {
+  DateTime? capturedAt,
+}) {
+  if (duplicateIndex <= 1) {
+    return buildYearPrefixedBaseFilename(baseFilename, capturedAt: capturedAt);
+  }
+  return buildYearPrefixedCounterFilename(
+    label,
+    duplicateIndex,
+    capturedAt: capturedAt,
+  );
+}
+
+/// 樓梯多張命名規則（同申報）
+String buildStairMultiFilename(
+  String baseFilename,
+  String floorLabel,
+  int duplicateIndex, {
+  DateTime? capturedAt,
+}) {
+  if (duplicateIndex <= 1) {
+    return buildYearPrefixedBaseFilename(baseFilename, capturedAt: capturedAt);
+  }
+  return buildYearPrefixedCounterFilename(
+    floorLabel,
+    duplicateIndex,
+    capturedAt: capturedAt,
+  );
+}
+
+/// AR：`{slotId}_{label}.JPG`
+/// 例：slotId='U91', label='進出口一' → 'U91_進出口一.JPG'
 String buildArFilename(String slotId, String label) {
-  return '$slotId$label.JPG';
+  return '${slotId}_$label.JPG';
 }
 
-/// 樓梯：`{floor}.JPG`（放在 `樓梯/{name}/` 下）
-String buildStairFilename(String floorRaw) {
+/// 樓梯：`[{building}_]{floor}.JPG`（放在 `樓梯/{name}/` 下）
+String buildStairFilename(String floorRaw, {String? building}) {
   final f = floorDisplay(floorRaw);
   if (f.isEmpty) return '.JPG';
+  final b = building?.trim() ?? '';
+  if (b.isNotEmpty) return '${b}_$f.JPG';
   return '$f.JPG';
 }
 
-/// 樓梯資料夾路徑：`樓梯/{name}/`
-String buildStairFolderPath(String stairName) {
+/// 樓梯資料夾路徑：`樓梯/{name}/` 或 `樓梯/{building}_{name}/`
+String buildStairFolderPath(String stairName, {String? building}) {
+  final b = building?.trim() ?? '';
+  if (b.isNotEmpty) return '樓梯/${b}_$stairName/';
   return '樓梯/$stairName/';
 }
 
-/// 缺失：`{padded_index}_{subCategory}[_{building}][_{floor}][_{space}].JPG`
-/// 例：buildDefectFilename(3, '門弓器損壞', '2', '西側') → '03_門弓器損壞_2F_西側.JPG'
-///     buildDefectFilename(1, '損壞', null, null)        → '01_損壞.JPG'
-///     buildDefectFilename(2, '損壞', '1', '')           → '02_損壞_1F.JPG'
+/// 缺失：`{padded_index}[_{building}][_{floor}][_{space}].JPG`
+/// 例：buildDefectFilename(3, '門弓器損壞', '2', '西側', building: 'A棟')
+///     → '03_A棟_2F_西側.JPG'
+///     buildDefectFilename(2, '損壞', '1', '')
+///     → '02_1F.JPG'
 /// floor 傳入 raw（'2', 'B1'），此函式自動 floorDisplay
 String buildDefectFilename(
   int index,
@@ -99,8 +181,9 @@ String buildDefectFilename(
   String? space, {
   String? building,
 }) {
+  // subCategory is retained for backward-compatible callsites.
   final padded = index.toString().padLeft(2, '0');
-  final parts = <String>[padded, subCategory];
+  final parts = <String>[padded];
   final buildingStr = (building != null && building.trim().isNotEmpty)
       ? building.trim()
       : '';

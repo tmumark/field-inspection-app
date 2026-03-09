@@ -52,9 +52,10 @@ class _ShenbShootScreenState extends ConsumerState<ShenbShootScreen> {
     final slots = ref.read(shenbSlotsProvider(widget.caseId));
     final slot = slots.firstWhere((s) => s.index == widget.slotIndex);
     final photoNumber = photos.length + 1;
+    final baseFilename = buildShenbFilename(slot.index, slot.name);
     final filename = photoNumber == 1
-        ? buildShenbFilename(slot.index, slot.name, 1)
-        : buildShenbMultiFilename(slot.name, photoNumber);
+        ? baseFilename
+        : buildShenbMultiFilename(baseFilename, slot.name, photoNumber - 1);
     ref
         .read(shenbPhotosProvider(widget.caseId).notifier)
         .addPhoto(
@@ -236,9 +237,10 @@ class _ShenbShootScreenState extends ConsumerState<ShenbShootScreen> {
     );
 
     final photoNumber = photos.length + 1;
+    final baseFilename = buildShenbFilename(slot.index, slot.name);
     final filename = photoNumber == 1
-        ? buildShenbFilename(slot.index, slot.name, 1)
-        : buildShenbMultiFilename(slot.name, photoNumber);
+        ? baseFilename
+        : buildShenbMultiFilename(baseFilename, slot.name, photoNumber - 1);
     final isMulti = photoNumber > 1;
     final allPaths = photos.map((p) => p.localPath).toList();
 
@@ -328,7 +330,7 @@ class _ShenbShootScreenState extends ConsumerState<ShenbShootScreen> {
                         border: Border.all(color: AppColors.accentAlpha(0.2)),
                       ),
                       child: Text(
-                        '第 2 張起存入「多」資料夾\n命名：多_${slot.name}.JPG',
+                        '第 2 張起存入「多/申報」\n命名：${buildShenbMultiFilename(baseFilename, slot.name, 1)}',
                         style: const TextStyle(
                           fontSize: 11,
                           color: AppColors.text2,

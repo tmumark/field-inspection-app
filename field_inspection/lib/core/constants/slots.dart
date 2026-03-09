@@ -32,6 +32,6 @@ const List<Map<String, dynamic>> kSlotsPublic = [
 const List<Map<String, String>> kArSlots = [
   {'id': 'U91', 'label': '進出口一'},
   {'id': 'U92', 'label': '進出口二'},
-  {'id': 'U93', 'label': '進出口三'},
-  {'id': 'U94', 'label': '進出口四'},
+  {'id': 'U93', 'label': '現場無積水'},
+  {'id': 'U94', 'label': '基本照明'},
 ];

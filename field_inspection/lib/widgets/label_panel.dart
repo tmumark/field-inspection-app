@@ -33,10 +33,12 @@ class LabelPanel extends StatefulWidget {
     String building,
     String floor,
     String space,
+    String description,
   )
   onConfirm;
   final void Function(String category, String subCategory) onSkip; // 新照片=儲存但不標記
   final VoidCallback onCancel; // 關閉 panel，不儲存任何變更
+  final VoidCallback? onAnnotate; // 畫筆標記
   final VoidCallback? onRetake; // edit mode 才顯示
   final VoidCallback? onDelete; // edit mode 才顯示
 
@@ -61,6 +63,7 @@ class LabelPanel extends StatefulWidget {
     required this.onConfirm,
     required this.onSkip,
     required this.onCancel,
+    this.onAnnotate,
     this.onRetake,
     this.onDelete,
   });
@@ -83,6 +86,7 @@ class _LabelPanelState extends State<LabelPanel> {
   final _buildingController = TextEditingController();
   final _floorController = TextEditingController();
   final _spaceController = TextEditingController();
+  final _descriptionController = TextEditingController();
   final _buildingFocus = FocusNode();
   final _spaceFocus = FocusNode();
 
@@ -105,6 +109,7 @@ class _LabelPanelState extends State<LabelPanel> {
       _building = (photo.building ?? widget.currentBuilding).trim();
       _floor = floorDisplayToRaw(photo.floor ?? widget.currentFloor);
       _spaceController.text = photo.space ?? '';
+      _descriptionController.text = photo.description ?? '';
       _selectedCategory = photo.category;
       _selectedSubCategory = photo.subCategory;
     } else {
@@ -117,10 +122,9 @@ class _LabelPanelState extends State<LabelPanel> {
     _buildingController.text = _building;
     _syncFloorInput();
     _buildingTags = _initBuildingTags();
-    _pinnedSpaces = List<String>.filled(4, '');
-    for (int i = 0; i < widget.pinnedSpaces.length && i < 4; i++) {
-      _pinnedSpaces[i] = widget.pinnedSpaces[i];
-    }
+    _pinnedSpaces = widget.pinnedSpaces.isEmpty
+        ? ['梯廳', '右側', '左側']
+        : [...widget.pinnedSpaces];
 
     final initialCat = _selectedCatData;
     if (initialCat.subCategories.contains(_selectedSubCategory) == false) {
@@ -139,6 +143,7 @@ class _LabelPanelState extends State<LabelPanel> {
     _buildingController.dispose();
     _floorController.dispose();
     _spaceController.dispose();
+    _descriptionController.dispose();
     _buildingFocus.dispose();
     _spaceFocus.dispose();
     super.dispose();
@@ -390,6 +395,19 @@ class _LabelPanelState extends State<LabelPanel> {
     widget.onUpdatePinnedSpace?.call(index, saved);
   }
 
+  Future<void> _addPinnedSpace() async {
+    final saved = await _showInputDialog(
+      title: '新增 PIN 字串',
+      initialValue: '',
+      hintText: '例如：梯廳',
+      confirmText: '新增',
+    );
+    if (!mounted || saved == null || saved.isEmpty) return;
+    final updated = [..._pinnedSpaces, saved];
+    setState(() => _pinnedSpaces = updated);
+    widget.onUpdatePinnedSpace?.call(updated.length - 1, saved);
+  }
+
   /// 即時預覽檔名（defect-module-guide.md §13）
   int get _previewPhotoIndex {
     if (_isEditMode) return widget.editingPhoto!.index;
@@ -424,6 +442,7 @@ class _LabelPanelState extends State<LabelPanel> {
     }
 
     final space = _spaceController.text.trim();
+    final description = _descriptionController.text.trim();
     if (space.isEmpty) {
       final shouldSave = await showDialog<bool>(
         context: context,
@@ -473,6 +492,7 @@ class _LabelPanelState extends State<LabelPanel> {
       building,
       _floor,
       space,
+      description,
     );
   }
 
@@ -549,6 +569,65 @@ class _LabelPanelState extends State<LabelPanel> {
                                   ),
                                 ),
                         ),
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.transparent,
+                                    Colors.black.withValues(alpha: 0.68),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 10,
+                          left: 10,
+                          child: GestureDetector(
+                            onTap: widget.onAnnotate,
+                            child: Opacity(
+                              opacity: widget.onAnnotate != null ? 1.0 : 0.4,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.45),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: AppColors.border,
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.edit_outlined,
+                                      size: 12,
+                                      color: AppColors.text,
+                                    ),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      '畫筆標記',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.text,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                         Positioned(
                           top: 10,
                           right: 10,
@@ -571,20 +650,6 @@ class _LabelPanelState extends State<LabelPanel> {
                                 fontSize: 10,
                                 fontFamily: 'JetBrains Mono',
                                 color: AppColors.text2,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned.fill(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Colors.transparent,
-                                  Colors.black.withValues(alpha: 0.68),
-                                ],
                               ),
                             ),
                           ),
@@ -746,143 +811,149 @@ class _LabelPanelState extends State<LabelPanel> {
                 ),
                 const SizedBox(height: 10),
 
+                // 說明（放在類別下方）
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const _RowLabel('說明'),
+                    Expanded(
+                      child: TextField(
+                        controller: _descriptionController,
+                        style: const TextStyle(
+                          color: AppColors.text,
+                          fontSize: 13,
+                        ),
+                        textInputAction: TextInputAction.newline,
+                        minLines: 2,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          hintText: '補充說明（可選）',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+
                 // 棟別 + 快速棟別
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const _RowLabel('棟別'),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: SizedBox(
-                                  height: 42,
-                                  child: TextField(
-                                    controller: _buildingController,
-                                    focusNode: _buildingFocus,
-                                    style: const TextStyle(
-                                      color: AppColors.text,
-                                      fontSize: 14,
-                                    ),
-                                    textInputAction: TextInputAction.next,
-                                    decoration: const InputDecoration(
-                                      hintText: 'A棟、B棟…',
-                                      contentPadding: EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 9,
-                                      ),
-                                    ),
-                                    onChanged: (v) =>
-                                        setState(() => _building = v.trim()),
-                                    onSubmitted: (_) => _commitBuildingInput(),
-                                  ),
+                          SizedBox(
+                            width: 132,
+                            height: 38,
+                            child: TextField(
+                              controller: _buildingController,
+                              focusNode: _buildingFocus,
+                              style: const TextStyle(
+                                color: AppColors.text,
+                                fontSize: 13,
+                              ),
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                hintText: 'A棟…',
+                                isDense: true,
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 10,
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                onTap: _commitBuildingInput,
-                                child: Container(
-                                  width: 34,
-                                  height: 32,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surface2,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: AppColors.border,
-                                      width: 1.3,
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    '+',
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      color: AppColors.text2,
-                                      height: 1.0,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
+                              onChanged: (v) =>
+                                  setState(() => _building = v.trim()),
+                              onSubmitted: (_) => _commitBuildingInput(),
+                            ),
                           ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 7,
-                            runSpacing: 7,
-                            children: [
-                              for (final b in _buildingTags)
-                                AnimatedContainer(
-                                  duration: const Duration(milliseconds: 120),
-                                  padding: const EdgeInsets.only(
-                                    left: 12,
-                                    right: 8,
-                                    top: 6,
-                                    bottom: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _building == b
-                                        ? AppColors.accent.withValues(
-                                            alpha: 0.2,
-                                          )
-                                        : AppColors.surface2,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: _building == b
-                                          ? AppColors.accent.withValues(
-                                              alpha: 0.8,
-                                            )
-                                          : AppColors.border,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      GestureDetector(
-                                        onTap: () => _setBuilding(b),
-                                        child: Text(
-                                          b,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            color: _building == b
-                                                ? AppColors.accent
-                                                : AppColors.text2,
-                                            fontFamily: 'JetBrains Mono',
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      GestureDetector(
-                                        onTap: () => _removeBuildingTag(b),
-                                        child: Container(
-                                          width: 16,
-                                          height: 16,
-                                          alignment: Alignment.center,
-                                          decoration: BoxDecoration(
-                                            color: AppColors.text3.withValues(
-                                              alpha: 0.22,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              999,
-                                            ),
-                                          ),
-                                          child: const Text(
-                                            '×',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              height: 1.0,
-                                              color: AppColors.text2,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                          const SizedBox(width: 6),
+                          GestureDetector(
+                            onTap: _commitBuildingInput,
+                            child: Container(
+                              width: 30,
+                              height: 30,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: AppColors.surface2,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: AppColors.border,
+                                  width: 1.3,
                                 ),
-                            ],
+                              ),
+                              child: const Text(
+                                '+',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  color: AppColors.text2,
+                                  height: 1.0,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: SizedBox(
+                              height: 28,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: _buildingTags.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: 6),
+                                itemBuilder: (_, i) {
+                                  final b = _buildingTags[i];
+                                  final isSelected = _building == b;
+                                  return GestureDetector(
+                                    onTap: () => _setBuilding(b),
+                                    onLongPress: () => _removeBuildingTag(b),
+                                    child: AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 120,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 11,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isSelected
+                                            ? AppColors.accent.withValues(
+                                                alpha: 0.18,
+                                              )
+                                            : AppColors.surface2,
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                        border: Border.all(
+                                          color: isSelected
+                                              ? AppColors.accent.withValues(
+                                                  alpha: 0.75,
+                                                )
+                                              : AppColors.border,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        b,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: isSelected
+                                              ? AppColors.accent
+                                              : AppColors.text3,
+                                          fontFamily: 'JetBrains Mono',
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -1063,50 +1134,41 @@ class _LabelPanelState extends State<LabelPanel> {
                   ],
                 ),
                 const SizedBox(height: 12),
+
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const _RowLabel('歷史'),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Padding(
-                            padding: EdgeInsets.only(bottom: 6),
-                            child: Text(
-                              'PIN（點按套用，長按編輯）',
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: AppColors.text3,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          for (int row = 0; row < 2; row++) ...[
-                            Row(
-                              children: [
-                                for (int col = 0; col < 2; col++) ...[
-                                  Expanded(
-                                    child: _PinnedSpaceChip(
-                                      value: _pinnedSpaces[row * 2 + col],
-                                      onTap: () {
-                                        final value =
-                                            _pinnedSpaces[row * 2 + col].trim();
-                                        if (value.isNotEmpty) {
-                                          _appendSpace(value);
-                                        }
-                                      },
-                                      onLongPress: () =>
-                                          _editPinnedSpace(row * 2 + col),
-                                    ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final pinCount = _pinnedSpaces.length;
+                          const gap = 8.0;
+                          final cellWidth =
+                              (constraints.maxWidth - gap * 2) / 3;
+                          return Wrap(
+                            spacing: gap,
+                            runSpacing: gap,
+                            children: [
+                              for (int i = 0; i < pinCount; i++)
+                                SizedBox(
+                                  width: cellWidth,
+                                  child: _PinnedSpaceChip(
+                                    value: _pinnedSpaces[i],
+                                    onTap: () {
+                                      final value = _pinnedSpaces[i].trim();
+                                      if (value.isNotEmpty) _appendSpace(value);
+                                    },
+                                    onLongPress: () => _editPinnedSpace(i),
                                   ),
-                                  if (col == 0) const SizedBox(width: 8),
-                                ],
-                              ],
-                            ),
-                            if (row == 0) const SizedBox(height: 8),
-                          ],
-                        ],
+                                ),
+                              SizedBox(
+                                width: cellWidth,
+                                child: _AddPinnedChip(onTap: _addPinnedSpace),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     ),
                   ],
@@ -1294,30 +1356,55 @@ class _PinnedSpaceChip extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
-        height: 32,
+        height: 30,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: AppColors.accent.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(color: AppColors.accent.withValues(alpha: 0.42)),
         ),
-        child: Row(
-          children: [
-            const Text('📌', style: TextStyle(fontSize: 11)),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                text,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: 'JetBrains Mono',
-                  color: value.isEmpty ? AppColors.text3 : AppColors.accent,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+        child: Center(
+          child: Text(
+            text,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontFamily: 'JetBrains Mono',
+              color: value.isEmpty ? AppColors.text3 : AppColors.accent,
+              fontWeight: FontWeight.w700,
             ),
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AddPinnedChip extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _AddPinnedChip({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 30,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: AppColors.surface2,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: const Text(
+          '+',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: AppColors.text2,
+            height: 1.0,
+          ),
         ),
       ),
     );

@@ -7,7 +7,8 @@ class DefectPhoto {
   final String? building; // 棟別，e.g. 'A棟'
   final String? floor; // 顯示用樓層，e.g. '2F'（已經過 floorDisplay）
   final String? space; // 空間說明，e.g. '西側'
-  final String filename; // 完整檔名，e.g. '03_門弓器損壞_2F_西側.JPG'
+  final String? description; // 缺失文字說明
+  final String filename; // 完整檔名，e.g. '03_A棟_2F_西側.JPG'
   final String uri; // 本機照片路徑
   final String? uploadedUrl; // Firebase Storage URL
   final double? gpsLat;
@@ -20,6 +21,7 @@ class DefectPhoto {
     this.building,
     this.floor,
     this.space,
+    this.description,
     required this.filename,
     required this.uri,
     this.uploadedUrl,
@@ -34,6 +36,7 @@ class DefectPhoto {
     String? building,
     String? floor,
     String? space,
+    String? description,
     String? filename,
     String? uri,
     String? uploadedUrl,
@@ -46,6 +49,7 @@ class DefectPhoto {
     building: building ?? this.building,
     floor: floor ?? this.floor,
     space: space ?? this.space,
+    description: description ?? this.description,
     filename: filename ?? this.filename,
     uri: uri ?? this.uri,
     uploadedUrl: uploadedUrl ?? this.uploadedUrl,
@@ -60,6 +64,7 @@ class DefectPhoto {
     if (building != null) 'building': building,
     if (floor != null) 'floor': floor,
     if (space != null) 'space': space,
+    if (description != null) 'description': description,
     'filename': filename,
     'uri': uri,
     if (uploadedUrl != null) 'uploadedUrl': uploadedUrl,
@@ -74,6 +79,7 @@ class DefectPhoto {
     building: m['building'] as String?,
     floor: m['floor'] as String?,
     space: m['space'] as String?,
+    description: m['description'] as String?,
     filename: m['filename'] as String,
     uri: m['uri'] as String,
     uploadedUrl: m['uploadedUrl'] as String?,

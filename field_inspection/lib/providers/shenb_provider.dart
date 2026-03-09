@@ -10,8 +10,8 @@ import '../models/shenb_slot.dart';
 /// 依案件 ID 取得申報 slot 清單
 final shenbSlotsProvider =
     StateNotifierProvider.family<ShenbSlotsNotifier, List<ShenbSlot>, String>(
-  (ref, caseId) => ShenbSlotsNotifier(caseId),
-);
+      (ref, caseId) => ShenbSlotsNotifier(caseId),
+    );
 
 class ShenbSlotsNotifier extends StateNotifier<List<ShenbSlot>> {
   final String caseId;
@@ -26,7 +26,9 @@ class ShenbSlotsNotifier extends StateNotifier<List<ShenbSlot>> {
     if (state.isNotEmpty) return;
     final rawSlots = mode == CaseMode.simple ? kSlotsSimple : kSlotsPublic;
     state = rawSlots
-        .map((s) => ShenbSlot(index: s['index'] as int, name: s['name'] as String))
+        .map(
+          (s) => ShenbSlot(index: s['index'] as int, name: s['name'] as String),
+        )
         .toList();
     _persist();
   }
@@ -61,14 +63,14 @@ class ShenbSlotsNotifier extends StateNotifier<List<ShenbSlot>> {
     _persist();
   }
 
-  int get doneCount => state.where((s) => s.done).length;
-  int get totalCount => state.length;
+  int get doneCount => state.where((s) => !s.archived && s.done).length;
+  int get totalCount => state.where((s) => !s.archived).length;
   double get progress => totalCount == 0 ? 0 : doneCount / totalCount;
 
   /// 下一個未完成的 slot
   ShenbSlot? get nextIncomplete {
     try {
-      return state.firstWhere((s) => !s.done);
+      return state.firstWhere((s) => !s.archived && !s.done);
     } catch (_) {
       return null;
     }
@@ -84,10 +86,25 @@ class ShenbSlotsNotifier extends StateNotifier<List<ShenbSlot>> {
     _persist();
   }
 
+  /// 直接覆蓋 slot 清單（用於重排/刪除後重建 index）
+  void replaceSlots(List<ShenbSlot> slots) {
+    state = slots;
+    _persist();
+  }
+
+  void setArchived(int slotIndex, bool archived) {
+    state = [
+      for (final s in state)
+        if (s.index == slotIndex) s.copyWith(archived: archived) else s,
+    ];
+    _persist();
+  }
+
   /// 新增自訂拍攝項目（index 接在現有最大值之後）
   void addSlot(String name) {
-    final nextIndex =
-        state.isEmpty ? 1 : state.map((s) => s.index).reduce((a, b) => a > b ? a : b) + 1;
+    final nextIndex = state.isEmpty
+        ? 1
+        : state.map((s) => s.index).reduce((a, b) => a > b ? a : b) + 1;
     state = [...state, ShenbSlot(index: nextIndex, name: name)];
     _persist();
   }
@@ -142,23 +159,24 @@ class ShenbPhotoRecord {
   });
 
   Map<String, dynamic> toMap() => {
-        'localPath': localPath,
-        'filename': filename,
-        'takenAt': takenAt,
-      };
+    'localPath': localPath,
+    'filename': filename,
+    'takenAt': takenAt,
+  };
 
-  factory ShenbPhotoRecord.fromMap(Map<String, dynamic> m) =>
-      ShenbPhotoRecord(
-        localPath: m['localPath'] as String? ?? '',
-        filename: m['filename'] as String? ?? '',
-        takenAt: m['takenAt'] as String? ?? '',
-      );
+  factory ShenbPhotoRecord.fromMap(Map<String, dynamic> m) => ShenbPhotoRecord(
+    localPath: m['localPath'] as String? ?? '',
+    filename: m['filename'] as String? ?? '',
+    takenAt: m['takenAt'] as String? ?? '',
+  );
 }
 
-final shenbPhotosProvider = StateNotifierProvider.family<
-    ShenbPhotosNotifier, Map<int, List<ShenbPhotoRecord>>, String>(
-  (ref, caseId) => ShenbPhotosNotifier(caseId),
-);
+final shenbPhotosProvider =
+    StateNotifierProvider.family<
+      ShenbPhotosNotifier,
+      Map<int, List<ShenbPhotoRecord>>,
+      String
+    >((ref, caseId) => ShenbPhotosNotifier(caseId));
 
 class ShenbPhotosNotifier
     extends StateNotifier<Map<int, List<ShenbPhotoRecord>>> {
@@ -196,11 +214,18 @@ class ShenbPhotosNotifier
   }) {
     final current = state[slotIndex] ?? const <ShenbPhotoRecord>[];
     if (current.isEmpty) return;
+    final baseFilename = buildShenbFilename(slotIndex, newSlotName);
     final rebuilt = current.asMap().entries.map((e) {
       final photoNumber = e.key + 1;
+      final capturedAt = DateTime.tryParse(e.value.takenAt);
       final filename = photoNumber == 1
-          ? buildShenbFilename(slotIndex, newSlotName, 1)
-          : buildShenbMultiFilename(newSlotName, photoNumber);
+          ? baseFilename
+          : buildShenbMultiFilename(
+              baseFilename,
+              newSlotName,
+              photoNumber - 1,
+              capturedAt: capturedAt,
+            );
       return ShenbPhotoRecord(
         localPath: e.value.localPath,
         filename: filename,
@@ -219,11 +244,18 @@ class ShenbPhotosNotifier
     final current = state[slotIndex] ?? const <ShenbPhotoRecord>[];
     if (index < 0 || index >= current.length) return;
     final updated = [...current]..removeAt(index);
+    final baseFilename = buildShenbFilename(slotIndex, slotName);
     final rebuilt = updated.asMap().entries.map((e) {
       final photoNumber = e.key + 1;
+      final capturedAt = DateTime.tryParse(e.value.takenAt);
       final filename = photoNumber == 1
-          ? buildShenbFilename(slotIndex, slotName, 1)
-          : buildShenbMultiFilename(slotName, photoNumber);
+          ? baseFilename
+          : buildShenbMultiFilename(
+              baseFilename,
+              slotName,
+              photoNumber - 1,
+              capturedAt: capturedAt,
+            );
       return ShenbPhotoRecord(
         localPath: e.value.localPath,
         filename: filename,
@@ -236,6 +268,12 @@ class ShenbPhotosNotifier
     } else {
       state = {...state, slotIndex: rebuilt};
     }
+    _persist();
+  }
+
+  /// 直接覆蓋所有照片 map（用於重排/刪除後依新 index 重建）
+  void replaceAll(Map<int, List<ShenbPhotoRecord>> next) {
+    state = next;
     _persist();
   }
 
@@ -263,8 +301,10 @@ class ShenbPhotosNotifier
         final index = int.tryParse(k);
         if (index == null || v is! List) return;
         loaded[index] = v
-            .map((e) =>
-                ShenbPhotoRecord.fromMap(Map<String, dynamic>.from(e as Map)))
+            .map(
+              (e) =>
+                  ShenbPhotoRecord.fromMap(Map<String, dynamic>.from(e as Map)),
+            )
             .toList();
       });
       state = loaded;

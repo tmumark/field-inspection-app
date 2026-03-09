@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants/slots.dart';
+import '../core/utils/file_naming.dart';
 import '../models/ar_slot.dart';
 
 final arSlotsProvider =
@@ -77,11 +78,36 @@ class ArSlotsNotifier extends StateNotifier<List<ArSlot>> {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_persistKey);
       if (raw == null || raw.isEmpty) return;
-      final list = (jsonDecode(raw) as List<dynamic>)
+      final loaded = (jsonDecode(raw) as List<dynamic>)
           .map((e) => ArSlot.fromMap(Map<String, dynamic>.from(e as Map)))
           .toList();
-      if (list.isNotEmpty) {
-        state = list;
+      if (loaded.isNotEmpty) {
+        final loadedById = {for (final slot in loaded) slot.id: slot};
+        final normalized = kArSlots.map((rawSlot) {
+          final id = rawSlot['id']!;
+          final persisted = loadedById[id];
+          return ArSlot(
+            id: id,
+            label: rawSlot['label']!,
+            done: persisted?.done ?? false,
+            photoCount: persisted?.photoCount ?? 0,
+          );
+        }).toList();
+        state = normalized;
+        final needsRewrite =
+            loaded.length != normalized.length ||
+            loaded.asMap().entries.any((entry) {
+              final i = entry.key;
+              final a = entry.value;
+              final b = normalized[i];
+              return a.id != b.id ||
+                  a.label != b.label ||
+                  a.done != b.done ||
+                  a.photoCount != b.photoCount;
+            });
+        if (needsRewrite) {
+          _persist();
+        }
       }
     } catch (_) {
       // ignore corrupted payloads
@@ -152,15 +178,22 @@ class ArPhotosNotifier extends StateNotifier<Map<String, List<ArPhotoRecord>>> {
     required String slotId,
     required int index,
     required String baseFilename,
+    required String slotLabel,
   }) {
     final current = state[slotId] ?? const <ArPhotoRecord>[];
     if (index < 0 || index >= current.length) return;
     final updated = [...current]..removeAt(index);
     final rebuilt = updated.asMap().entries.map((e) {
       final photoNumber = e.key + 1;
+      final capturedAt = DateTime.tryParse(e.value.takenAt);
       final filename = photoNumber == 1
           ? baseFilename
-          : baseFilename.replaceFirst('.JPG', '_$photoNumber.JPG');
+          : buildArMultiFilename(
+              baseFilename,
+              slotLabel,
+              photoNumber - 1,
+              capturedAt: capturedAt,
+            );
       return ArPhotoRecord(
         localPath: e.value.localPath,
         filename: filename,

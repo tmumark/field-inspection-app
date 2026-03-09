@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>樓梯設定</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #0e0f11;
+    --bg-card: #161820;
+    --bg-field: #1c1e25;
+    --bg-hover: #22242e;
+    --amber: #f5a623;
+    --amber-glow: rgba(245,166,35,0.15);
+    --amber-glow2: rgba(245,166,35,0.06);
+    --red: #e05252;
+    --red-dim: rgba(224,82,82,0.15);
+    --blue: #4a9eff;
+    --blue-dim: rgba(74,158,255,0.14);
+    --text-primary: #eceef2;
+    --text-secondary: #7a7f8e;
+    --text-dim: #4a4f5c;
+    --border: rgba(255,255,255,0.07);
+    --border-light: rgba(255,255,255,0.11);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { background:var(--bg-deep); color:var(--text-primary); font-family:'Noto Sans TC',sans-serif; min-height:100vh; display:flex; justify-content:center; }
+  .phone { width:100%; max-width:430px; min-height:100vh; display:flex; flex-direction:column; }
+
+  /* Status bar */
+  .status-bar { display:flex; justify-content:space-between; align-items:center; padding:14px 28px 6px; font-family:'JetBrains Mono',monospace; font-size:15px; font-weight:600; flex-shrink:0; }
+  .status-right { display:flex; gap:6px; align-items:center; }
+
+  /* Header */
+  .header { display:flex; align-items:center; padding:8px 20px 14px; flex-shrink:0; }
+  .back-btn { width:36px; height:36px; border-radius:12px; background:var(--bg-field); border:1px solid var(--border); display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--text-secondary); transition:all 0.2s; }
+  .back-btn:hover { background:var(--bg-hover); color:var(--text-primary); }
+  .header-title { flex:1; text-align:center; font-size:17px; font-weight:600; letter-spacing:0.05em; }
+  .header-cta { color:var(--amber); font-size:14px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px; }
+  .header-cta:hover { opacity:0.75; }
+
+  /* Scroll */
+  .scroll-area { flex:1; overflow-y:auto; scrollbar-width:none; padding:0 16px 40px; }
+  .scroll-area::-webkit-scrollbar { display:none; }
+
+  /* Add card */
+  .add-card { background:var(--bg-card); border:1px solid var(--border-light); border-radius:20px; padding:16px; margin-bottom:24px; }
+  .add-card-title { font-size:11px; font-weight:600; color:var(--text-dim); letter-spacing:0.09em; text-transform:uppercase; margin-bottom:14px; }
+
+  /* Building row */
+  .b-row { display:flex; gap:7px; overflow-x:auto; scrollbar-width:none; padding-bottom:2px; align-items:center; margin-bottom:14px; }
+  .b-row::-webkit-scrollbar { display:none; }
+  .b-tab { flex-shrink:0; height:30px; padding:0 14px; border-radius:20px; border:1px solid var(--border-light); background:var(--bg-field); color:var(--text-secondary); font-size:12px; font-weight:500; font-family:'Noto Sans TC',sans-serif; cursor:pointer; transition:all 0.2s; white-space:nowrap; }
+  .b-tab:hover { color:var(--text-primary); }
+  .b-tab.active { background:var(--amber-glow); border-color:rgba(245,166,35,0.5); color:var(--amber); font-weight:600; }
+  .b-add { flex-shrink:0; height:30px; width:30px; border-radius:20px; border:1.5px dashed rgba(255,255,255,0.18); background:transparent; color:var(--text-dim); font-size:16px; cursor:pointer; transition:all 0.2s; display:flex; align-items:center; justify-content:center; }
+  .b-add:hover { border-color:rgba(245,166,35,0.5); color:var(--amber); }
+  .b-add-wrap { display:none; align-items:center; gap:6px; flex-shrink:0; }
+  .b-add-wrap.open { display:flex; }
+  .b-add-inp { height:30px; width:90px; padding:0 10px; border-radius:20px; border:1px solid rgba(245,166,35,0.5); background:var(--bg-field); color:var(--text-primary); font-size:12px; font-family:'Noto Sans TC',sans-serif; outline:none; }
+  .b-add-ok { height:30px; width:30px; border-radius:20px; background:var(--amber); color:#0e0f11; border:none; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  .b-add-cancel { height:30px; width:30px; border-radius:20px; background:transparent; border:1px solid var(--border-light); color:var(--text-dim); font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+
+  /* Inputs */
+  .input-label { font-size:10px; color:var(--text-dim); letter-spacing:0.08em; text-transform:uppercase; margin-bottom:5px; }
+  .input-sublabel { font-size:10px; color:var(--text-dim); opacity:0.6; margin-top:-3px; margin-bottom:5px; }
+  .field-input { width:100%; background:var(--bg-field); border:1px solid var(--border); border-radius:12px; padding:10px 14px; font-size:14px; color:var(--text-primary); outline:none; font-family:'Noto Sans TC',sans-serif; transition:border-color 0.2s,box-shadow 0.2s; }
+  .field-input:focus { border-color:rgba(245,166,35,0.5); box-shadow:0 0 0 3px rgba(245,166,35,0.08); }
+  .field-input::placeholder { color:var(--text-dim); }
+  .name-input-wrap { margin-bottom:12px; }
+  .input-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
+  .input-group { display:flex; flex-direction:column; }
+
+  /* Steppers */
+  .floor-stepper { display:flex; align-items:center; background:var(--bg-field); border:1px solid var(--border); border-radius:12px; overflow:hidden; height:40px; }
+  .stepper-btn { width:36px; height:40px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--text-secondary); font-size:18px; font-weight:300; transition:all 0.15s; flex-shrink:0; user-select:none; }
+  .stepper-btn:hover { background:var(--bg-hover); color:var(--amber); }
+  .stepper-val { flex:1; text-align:center; font-family:'JetBrains Mono',monospace; font-size:16px; font-weight:600; color:var(--amber); border-left:1px solid var(--border); border-right:1px solid var(--border); }
+  .above-input { flex:1; text-align:center; background:transparent; border:none; outline:none; font-family:'JetBrains Mono',monospace; font-size:16px; font-weight:600; color:var(--amber); border-left:1px solid var(--border); border-right:1px solid var(--border); -moz-appearance:textfield; padding:0; }
+  .above-input::-webkit-inner-spin-button,.above-input::-webkit-outer-spin-button { -webkit-appearance:none; }
+
+  /* Add button */
+  .btn-add-stair { width:100%; height:46px; background:var(--amber); color:#0e0f11; border:none; border-radius:14px; font-size:15px; font-weight:700; cursor:pointer; font-family:'Noto Sans TC',sans-serif; letter-spacing:0.04em; transition:all 0.2s; box-shadow:0 4px 16px rgba(245,166,35,0.25); }
+  .btn-add-stair:hover { background:#f9b840; }
+
+  /* Section header */
+  .section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; padding:0 2px; }
+  .section-building { font-size:11px; font-weight:700; color:var(--text-dim); letter-spacing:0.09em; font-family:'JetBrains Mono',monospace; text-transform:uppercase; }
+  .btn-copy-all { font-size:11px; color:var(--text-dim); border:1px solid var(--border); background:var(--bg-field); border-radius:8px; padding:4px 10px; cursor:pointer; transition:all 0.2s; font-family:'Noto Sans TC',sans-serif; }
+  .btn-copy-all:hover { color:var(--amber); border-color:rgba(245,166,35,0.4); background:var(--amber-glow2); }
+  .stair-group { margin-bottom:22px; }
+
+  /* ════════════════════════════
+     STAIR CARD
+  ════════════════════════════ */
+  .swipe-wrap { margin-bottom:8px; }
+
+  .stair-card {
+    background:var(--bg-card);
+    border:1px solid var(--border);
+    border-radius:14px;
+    overflow:hidden;
+    transition:border-color 0.2s;
+  }
+  .stair-card:hover { border-color:var(--border-light); }
+  .stair-card.editing {
+    border-color:rgba(245,166,35,0.45);
+    box-shadow:0 0 0 3px rgba(245,166,35,0.07);
+  }
+
+  /* ── VIEW MODE ── */
+  .card-view {
+    display:flex;
+    align-items:center;
+    padding:13px 14px;
+    gap:10px;
+  }
+  .card-view-info { flex:1; min-width:0; cursor:pointer; }
+  .card-view-info:hover .cv-name { color:var(--amber); }
+  .cv-name { font-size:14px; font-weight:600; margin-bottom:3px; transition:color 0.15s; display:flex; align-items:center; gap:7px; }
+  .cv-name .shoot-chip {
+    display:inline-flex; align-items:center; gap:4px;
+    font-size:10px; font-weight:500; color:var(--text-secondary);
+    background:var(--bg-field); border:1px solid var(--border);
+    border-radius:6px; padding:2px 7px;
+    transition:all 0.15s;
+  }
+  .card-view-info:hover .cv-name .shoot-chip { color:var(--amber); border-color:rgba(245,166,35,0.35); background:var(--amber-glow2); }
+  .cv-floors { font-size:11px; color:var(--text-dim); font-family:'JetBrains Mono',monospace; }
+
+  /* Edit pencil button */
+  .card-edit-trigger {
+    width:30px; height:30px;
+    border-radius:9px;
+    background:var(--bg-field);
+    border:1px solid var(--border);
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+    color:var(--text-dim);
+    flex-shrink:0;
+    transition:all 0.18s;
+  }
+  .card-edit-trigger:hover { color:var(--amber); border-color:rgba(245,166,35,0.4); background:var(--amber-glow2); }
+
+  /* Duplicate button */
+  .card-dup-btn {
+    width:30px; height:30px;
+    border-radius:9px;
+    background:var(--bg-field);
+    border:1px solid var(--border);
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+    color:var(--text-dim);
+    flex-shrink:0;
+    transition:all 0.18s;
+  }
+  .card-dup-btn:hover { color:var(--blue); border-color:rgba(74,158,255,0.4); background:var(--blue-dim); }
+  .card-btns { display:flex; gap:6px; flex-shrink:0; }
+
+  /* ── EDIT MODE ── */
+  .card-edit {
+    display:none;
+    padding:14px;
+  }
+  .stair-card.editing .card-view  { display:none; }
+  .stair-card.editing .card-edit  { display:block; animation:expandDown 0.2s ease; }
+
+  @keyframes expandDown { from{opacity:0;transform:translateY(-5px)} to{opacity:1;transform:translateY(0)} }
+
+  /* Edit top bar */
+  .edit-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+  .edit-tag { font-size:10px; font-weight:700; color:var(--amber); letter-spacing:0.09em; text-transform:uppercase; background:var(--amber-glow2); border:1px solid rgba(245,166,35,0.3); border-radius:6px; padding:3px 8px; }
+  .edit-right { display:flex; gap:7px; align-items:center; }
+  .btn-esave { height:30px; padding:0 16px; border-radius:9px; background:var(--amber); color:#0e0f11; border:none; font-size:12px; font-weight:700; cursor:pointer; font-family:'Noto Sans TC',sans-serif; transition:all 0.15s; }
+  .btn-esave:hover { background:#f9b840; }
+  .btn-ecancel { height:30px; width:30px; border-radius:9px; background:var(--bg-field); border:1px solid var(--border-light); color:var(--text-dim); font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.15s; }
+  .btn-ecancel:hover { color:var(--text-primary); }
+  .btn-edelete { height:30px; width:30px; border-radius:9px; background:var(--red-dim); border:1px solid rgba(224,82,82,0.28); color:var(--red); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.15s; }
+  .btn-edelete:hover { background:rgba(224,82,82,0.24); }
+
+  /* Edit building tabs */
+  .edit-b-row { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding-bottom:2px; margin-bottom:10px; align-items:center; }
+  .edit-b-row::-webkit-scrollbar { display:none; }
+
+  /* Edit inputs */
+  .edit-name-inp { width:100%; background:var(--bg-field); border:1px solid var(--border); border-radius:10px; padding:9px 12px; font-size:13px; color:var(--text-primary); outline:none; font-family:'Noto Sans TC',sans-serif; margin-bottom:10px; transition:border-color 0.2s; }
+  .edit-name-inp:focus { border-color:rgba(245,166,35,0.5); }
+  .edit-floor-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .efl-label { font-size:10px; color:var(--text-dim); letter-spacing:0.07em; text-transform:uppercase; margin-bottom:5px; }
+  .edit-stepper { display:flex; align-items:center; background:var(--bg-field); border:1px solid var(--border); border-radius:10px; overflow:hidden; height:36px; }
+  .estp-btn { width:32px; height:36px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--text-secondary); font-size:16px; font-weight:300; transition:all 0.15s; flex-shrink:0; user-select:none; }
+  .estp-btn:hover { background:var(--bg-hover); color:var(--amber); }
+  .estp-val { flex:1; text-align:center; font-family:'JetBrains Mono',monospace; font-size:14px; font-weight:600; color:var(--amber); border-left:1px solid var(--border); border-right:1px solid var(--border); }
+  .estp-inp { flex:1; text-align:center; background:transparent; border:none; outline:none; font-family:'JetBrains Mono',monospace; font-size:14px; font-weight:600; color:var(--amber); border-left:1px solid var(--border); border-right:1px solid var(--border); -moz-appearance:textfield; padding:0; }
+  .estp-inp::-webkit-inner-spin-button,.estp-inp::-webkit-outer-spin-button { -webkit-appearance:none; }
+
+  /* Toast */
+  .toast { position:fixed; bottom:38px; left:50%; transform:translateX(-50%) translateY(16px); background:var(--bg-card); border:1px solid var(--border-light); color:var(--text-primary); font-size:13px; padding:10px 20px; border-radius:20px; opacity:0; transition:all 0.22s; pointer-events:none; white-space:nowrap; z-index:9999; box-shadow:0 8px 32px rgba(0,0,0,0.45); }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  /* Shoot flash */
+  .shoot-flash { position:fixed; inset:0; background:rgba(245,166,35,0.06); pointer-events:none; opacity:0; z-index:9998; transition:opacity 0.2s; }
+  .shoot-flash.active { opacity:1; }
+</style>
+</head>
+<body>
+<div class="shoot-flash" id="shootFlash"></div>
+<div class="toast" id="toast"></div>
+
+<div class="phone">
+  <!-- Status Bar -->
+  <div class="status-bar">
+    <span>2:03</span>
+    <div class="status-right">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><rect x="0" y="4" width="3" height="8" rx="1" opacity="0.4"/><rect x="4.5" y="2.5" width="3" height="9.5" rx="1" opacity="0.6"/><rect x="9" y="0.5" width="3" height="11.5" rx="1"/><rect x="13.5" y="0" width="2.5" height="12" rx="1"/></svg>
+      <svg width="25" height="12" viewBox="0 0 25 12" fill="currentColor"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="currentColor" stroke-opacity="0.35" fill="none"/><rect x="2" y="2" width="17" height="8" rx="1.5" opacity="0.9"/><path d="M23 4v4a2 2 0 0 0 0-4Z" opacity="0.4"/></svg>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="back-btn"><svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 1L1 7L7 13"/></svg></div>
+    <div class="header-title">樓梯設定</div>
+    <div class="header-cta">開始拍攝 →</div>
+  </div>
+
+  <div class="scroll-area">
+    <!-- Add Form -->
+    <div class="add-card">
+      <div class="add-card-title">新增樓梯</div>
+      <div class="b-row" id="bRow">
+        <button class="b-tab active" data-b="不分棟" onclick="selectBuilding(this)">不分棟</button>
+        <button class="b-tab" data-b="445" onclick="selectBuilding(this)">445</button>
+        <button class="b-tab" data-b="34" onclick="selectBuilding(this)">34</button>
+        <button class="b-tab" data-b="445_2" onclick="selectBuilding(this)">445_2</button>
+        <button class="b-add" id="bAddBtn" onclick="showBAdd()">＋</button>
+        <div class="b-add-wrap" id="bAddWrap">
+          <input class="b-add-inp" id="bAddInp" placeholder="棟別…" maxlength="10">
+          <button class="b-add-ok" onclick="confirmBAdd()">✓</button>
+          <button class="b-add-cancel" onclick="hideBAdd()">✕</button>
+        </div>
+      </div>
+      <div class="name-input-wrap">
+        <div class="input-label">樓梯名稱</div>
+        <input class="field-input" id="stairName" type="text" placeholder="如：A、北梯">
+      </div>
+      <div class="input-row">
+        <div class="input-group">
+          <div class="input-label">地上層數</div>
+          <div class="input-sublabel">預設 8 層</div>
+          <div class="floor-stepper">
+            <div class="stepper-btn" onclick="stepAbove(-1)">−</div>
+            <input class="above-input" type="number" id="aboveFloors" value="8" min="1" max="99">
+            <div class="stepper-btn" onclick="stepAbove(1)">＋</div>
+          </div>
+        </div>
+        <div class="input-group">
+          <div class="input-label">地下層數</div>
+          <div class="input-sublabel">最小 0</div>
+          <div class="floor-stepper">
+            <div class="stepper-btn" onclick="stepBelow(-1)">−</div>
+            <div class="stepper-val" id="belowFloors">1</div>
+            <div class="stepper-btn" onclick="stepBelow(1)">＋</div>
+          </div>
+        </div>
+      </div>
+      <button class="btn-add-stair" onclick="addStair()">新增樓梯</button>
+    </div>
+
+    <!-- Stair list -->
+    <div id="stairList"></div>
+  </div>
+</div>
+
+<script>
+  /* ── Data ── */
+  let selectedBuilding = '不分棟';
+  let belowVal = 1;
+  const data = {
+    '445':   [{name:'樓梯 a',above:8,below:2},{name:'樓梯 b',above:8,below:1}],
+    '34':    [{name:'樓梯 a',above:8,below:2}],
+    '445_2': [],
+    '不分棟':  [],
+  };
+
+  /* ── Toast ── */
+  let toastTimer;
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
+  }
+
+  /* ── Building tabs (form) ── */
+  function selectBuilding(el) {
+    document.querySelectorAll('#bRow .b-tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    selectedBuilding = el.dataset.b;
+  }
+  function showBAdd() {
+    document.getElementById('bAddBtn').style.display = 'none';
+    document.getElementById('bAddWrap').classList.add('open');
+    setTimeout(() => document.getElementById('bAddInp').focus(), 30);
+  }
+  function hideBAdd() {
+    document.getElementById('bAddBtn').style.display = '';
+    document.getElementById('bAddWrap').classList.remove('open');
+    document.getElementById('bAddInp').value = '';
+  }
+  function confirmBAdd() {
+    const val = document.getElementById('bAddInp').value.trim();
+    hideBAdd();
+    if (!val) return;
+    if (!data[val]) data[val] = [];
+    const tab = document.createElement('button');
+    tab.className = 'b-tab'; tab.dataset.b = val; tab.textContent = val;
+    tab.onclick = function(){ selectBuilding(this); };
+    document.getElementById('bRow').insertBefore(tab, document.getElementById('bAddBtn'));
+    selectBuilding(tab);
+    renderStairs();
+  }
+  document.getElementById('bAddInp').addEventListener('keydown', e => {
+    if (e.key === 'Enter') confirmBAdd();
+    if (e.key === 'Escape') hideBAdd();
+  });
+
+  /* ── Steppers (form) ── */
+  function stepAbove(d) {
+    const inp = document.getElementById('aboveFloors');
+    inp.value = Math.max(1, Math.min(99, (parseInt(inp.value)||8) + d));
+  }
+  function stepBelow(d) {
+    belowVal = Math.max(0, Math.min(20, belowVal + d));
+    document.getElementById('belowFloors').textContent = belowVal;
+  }
+
+  /* ── Add stair ── */
+  function addStair() {
+    const name = document.getElementById('stairName').value.trim();
+    if (!name) {
+      const inp = document.getElementById('stairName');
+      inp.focus();
+      inp.style.borderColor = 'rgba(224,82,82,0.6)';
+      setTimeout(() => inp.style.borderColor = '', 1200);
+      return;
+    }
+    const above = parseInt(document.getElementById('aboveFloors').value) || 8;
+    if (!data[selectedBuilding]) data[selectedBuilding] = [];
+    data[selectedBuilding].push({ name, above, below: belowVal });
+    document.getElementById('stairName').value = '';
+    renderStairs();
+    showToast(`已新增「${name}」`);
+  }
+
+  /* ── Helpers ── */
+  function floorLabel(above, below) {
+    const bot = below > 0 ? `B${below}F` : '1F';
+    return `${bot} ～ ${above}F　共 ${above + below} 層`;
+  }
+
+  /* ── Shoot ── */
+  function shootStair(name) {
+    const f = document.getElementById('shootFlash');
+    f.classList.add('active');
+    setTimeout(() => f.classList.remove('active'), 280);
+    showToast(`進入拍攝：${name}`);
+  }
+
+  /* ── Active state tracking ── */
+  let activeEditing = null; // stair-card element
+
+  function closeAllEdits() {
+    document.querySelectorAll('.stair-card.editing').forEach(c => c.classList.remove('editing'));
+    activeEditing = null;
+  }
+
+  /* ── Edit ── */
+  function openEdit(card, building, idx) {
+    if (activeEditing && activeEditing !== card) closeAllEdits();
+    card.classList.add('editing');
+    activeEditing = card;
+
+    const stair = data[building][idx];
+
+    // Populate building tabs
+    const bRow = card.querySelector('.edit-b-row');
+    bRow.innerHTML = '';
+    Object.keys(data).forEach(b => {
+      const btn = document.createElement('button');
+      btn.className = 'b-tab' + (b === building ? ' active' : '');
+      btn.style.cssText = 'height:26px;font-size:11px;';
+      btn.dataset.b = b; btn.textContent = b;
+      btn.onclick = e => {
+        e.stopPropagation();
+        bRow.querySelectorAll('.b-tab').forEach(t => t.classList.remove('active'));
+        btn.classList.add('active');
+      };
+      bRow.appendChild(btn);
+    });
+
+    card.querySelector('.edit-name-inp').value = stair.name;
+    card.querySelector('.estp-inp').value = stair.above;
+    card.dataset.editBelow = stair.below;
+    card.querySelector('.estp-val').textContent = stair.below;
+  }
+
+  function saveEdit(card, building, idx) {
+    const name = card.querySelector('.edit-name-inp').value.trim();
+    if (!name) return;
+    const above = parseInt(card.querySelector('.estp-inp').value) || 1;
+    const below = parseInt(card.dataset.editBelow) || 0;
+    const newBuilding = card.querySelector('.edit-b-row .b-tab.active')?.dataset.b || building;
+
+    data[building].splice(idx, 1);
+    if (!data[newBuilding]) data[newBuilding] = [];
+    data[newBuilding].push({ name, above, below });
+    closeAllEdits();
+    renderStairs();
+    showToast('已儲存');
+  }
+
+  function deleteStair(building, idx) {
+    const name = data[building][idx].name;
+    data[building].splice(idx, 1);
+    closeAllEdits();
+    renderStairs();
+    showToast(`已刪除「${name}」`);
+  }
+
+  function copyStair(building, idx) {
+    const orig = data[building][idx];
+    data[building].push({ ...orig, name: orig.name + ' 副本' });
+    renderStairs();
+    showToast(`已複製「${orig.name}」`);
+  }
+
+  function copyBuilding(building) {
+    const dest = prompt(`複製「${building}」整棟到：`);
+    if (!dest || !dest.trim()) return;
+    data[dest.trim()] = data[building].map(s => ({ ...s }));
+    renderStairs();
+    showToast(`已複製整棟到「${dest.trim()}」`);
+  }
+
+  /* ── Render ── */
+  function renderStairs() {
+    const container = document.getElementById('stairList');
+    container.innerHTML = '';
+
+    const buildings = Object.keys(data).filter(b => data[b].length > 0);
+    if (!buildings.length) {
+      container.innerHTML = '<div style="text-align:center;color:var(--text-dim);font-size:13px;padding:28px 0;">尚未設定任何樓梯</div>';
+      return;
+    }
+
+    buildings.forEach(building => {
+      const stairs = data[building];
+      if (!stairs.length) return;
+
+      const group = document.createElement('div');
+      group.className = 'stair-group';
+
+      const hdr = document.createElement('div');
+      hdr.className = 'section-header';
+      hdr.innerHTML = `
+        <span class="section-building">${building === '不分棟' ? '— 不分棟 —' : building}</span>
+        ${building !== '不分棟' ? `<button class="btn-copy-all" onclick="copyBuilding('${building}')">複製整棟結構</button>` : ''}`;
+      group.appendChild(hdr);
+
+      stairs.forEach((stair, i) => {
+        /* Wrapper */
+        const wrap = document.createElement('div');
+        wrap.className = 'swipe-wrap';
+
+        /* Card */
+        const card = document.createElement('div');
+        card.className = 'stair-card';
+
+        /* — VIEW — */
+        const viewDiv = document.createElement('div');
+        viewDiv.className = 'card-view';
+
+        const infoDiv = document.createElement('div');
+        infoDiv.className = 'card-view-info';
+        infoDiv.innerHTML = `
+          <div class="cv-name">
+            ${stair.name}
+            <span class="shoot-chip">
+              <svg width="11" height="10" viewBox="0 0 11 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="0.5" y="2" width="10" height="7.5" rx="1.8"/><circle cx="5.5" cy="5.8" r="1.8"/><path d="M3.5 2l.9-1.5h2.2L7.5 2"/></svg>
+              拍攝
+            </span>
+          </div>
+          <div class="cv-floors">${floorLabel(stair.above, stair.below)}</div>`;
+        infoDiv.onclick = e => {
+          e.stopPropagation();
+          if (card.classList.contains('editing')) return;
+          shootStair(stair.name);
+        };
+
+        const btnsWrap = document.createElement('div');
+        btnsWrap.className = 'card-btns';
+
+        const dupBtn = document.createElement('div');
+        dupBtn.className = 'card-dup-btn';
+        dupBtn.title = '複製';
+        dupBtn.innerHTML = `<svg width="13" height="14" viewBox="0 0 13 14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="8" height="9.5" rx="2"/><path d="M4 4V2.5A1.5 1.5 0 0 1 5.5 1h6A1.5 1.5 0 0 1 13 2.5v7A1.5 1.5 0 0 1 11.5 11H10"/></svg>`;
+        dupBtn.onclick = e => { e.stopPropagation(); copyStair(building, i); };
+
+        const editTrigger = document.createElement('div');
+        editTrigger.className = 'card-edit-trigger';
+        editTrigger.title = '編輯';
+        editTrigger.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8.5 1.5a1.5 1.5 0 0 1 2 2L3 11H1V9Z"/></svg>`;
+        editTrigger.onclick = e => {
+          e.stopPropagation();
+          openEdit(card, building, i);
+        };
+
+        btnsWrap.appendChild(dupBtn);
+        btnsWrap.appendChild(editTrigger);
+        viewDiv.appendChild(infoDiv);
+        viewDiv.appendChild(btnsWrap);
+
+        /* — EDIT — */
+        const editDiv = document.createElement('div');
+        editDiv.className = 'card-edit';
+        editDiv.innerHTML = `
+          <div class="edit-top">
+            <span class="edit-tag">編輯中</span>
+            <div class="edit-right">
+              <button class="btn-esave">儲存</button>
+              <button class="btn-edelete" title="刪除">
+                <svg width="11" height="13" viewBox="0 0 11 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1 3h9M3.5 3V2h4v1M2 3l.7 8.5h5.6L9 3"/></svg>
+              </button>
+              <button class="btn-ecancel" title="取消">✕</button>
+            </div>
+          </div>
+          <div class="edit-b-row"></div>
+          <input class="edit-name-inp" type="text" placeholder="樓梯名稱">
+          <div class="edit-floor-row">
+            <div>
+              <div class="efl-label">地上層數</div>
+              <div class="edit-stepper">
+                <div class="estp-btn" data-type="above" data-d="-1">−</div>
+                <input class="estp-inp" type="number" min="1" max="99">
+                <div class="estp-btn" data-type="above" data-d="1">＋</div>
+              </div>
+            </div>
+            <div>
+              <div class="efl-label">地下層數</div>
+              <div class="edit-stepper">
+                <div class="estp-btn" data-type="below" data-d="-1">−</div>
+                <div class="estp-val">0</div>
+                <div class="estp-btn" data-type="below" data-d="1">＋</div>
+              </div>
+            </div>
+          </div>`;
+
+        editDiv.querySelectorAll('.estp-btn').forEach(btn => {
+          btn.onclick = e => {
+            e.stopPropagation();
+            const dir = parseInt(btn.dataset.d);
+            if (btn.dataset.type === 'above') {
+              const inp = editDiv.querySelector('.estp-inp');
+              inp.value = Math.max(1, Math.min(99, (parseInt(inp.value)||1) + dir));
+            } else {
+              let v = Math.max(0, Math.min(20, (parseInt(card.dataset.editBelow)||0) + dir));
+              card.dataset.editBelow = v;
+              editDiv.querySelector('.estp-val').textContent = v;
+            }
+          };
+        });
+        editDiv.querySelector('.btn-esave').onclick = e => { e.stopPropagation(); saveEdit(card, building, i); };
+        editDiv.querySelector('.btn-ecancel').onclick = e => { e.stopPropagation(); closeAllEdits(); };
+        editDiv.querySelector('.btn-edelete').onclick = e => { e.stopPropagation(); deleteStair(building, i); };
+
+        card.appendChild(viewDiv);
+        card.appendChild(editDiv);
+        wrap.appendChild(card);
+        group.appendChild(wrap);
+
+      });
+
+      container.appendChild(group);
+    });
+
+    /* Tap outside → close all */
+    document.onclick = e => {
+      if (!e.target.closest('.stair-card')) {
+        closeAllEdits();
+      }
+    };
+  }
+
+  renderStairs();
+</script>
+</body>
+</html>

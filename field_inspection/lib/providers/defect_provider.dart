@@ -43,7 +43,7 @@ class DefectPhotosNotifier extends StateNotifier<List<DefectPhoto>> {
     _persist();
   }
 
-  /// 編輯模式：同時更新 floor、space、filename（defect-module-guide.md §10.4）
+  /// 編輯模式：同時更新 floor、space、description、filename（defect-module-guide.md §10.4）
   void updatePhotoAll(
     String oldFilename,
     String newFilename, {
@@ -53,6 +53,7 @@ class DefectPhotosNotifier extends StateNotifier<List<DefectPhoto>> {
     String? newBuilding,
     String? newFloor,
     String? newSpace,
+    String? newDescription,
     String? newUploadedUrl,
     bool clearUploadedUrl = false,
   }) {
@@ -67,6 +68,7 @@ class DefectPhotosNotifier extends StateNotifier<List<DefectPhoto>> {
             building: newBuilding,
             floor: newFloor,
             space: newSpace,
+            description: newDescription,
             filename: newFilename,
             uri: p.uri,
             uploadedUrl: clearUploadedUrl
@@ -101,6 +103,7 @@ class DefectPhotosNotifier extends StateNotifier<List<DefectPhoto>> {
             building: p.building,
             floor: p.floor,
             space: p.space,
+            description: p.description,
             filename: p.filename,
             uri: newUri,
             uploadedUrl: null,
@@ -251,7 +254,7 @@ class RecentBuildingsNotifier extends StateNotifier<List<String>> {
   }
 }
 
-/// 缺失 SPACE 常用 PIN（固定 4 格，可手動編輯）
+/// 缺失 SPACE 常用 PIN（可動態新增，可手動編輯）
 final pinnedSpacesProvider =
     StateNotifierProvider.family<PinnedSpacesNotifier, List<String>, String>(
       (ref, caseId) => PinnedSpacesNotifier(caseId),
@@ -259,19 +262,22 @@ final pinnedSpacesProvider =
 
 class PinnedSpacesNotifier extends StateNotifier<List<String>> {
   final String caseId;
-  String get _persistKey => 'defect_pinned_spaces_v1_$caseId';
+  String get _persistKey => 'defect_pinned_spaces_v2_$caseId';
   bool _skipHydrate = false;
 
-  static const _emptyPins = ['', '', '', ''];
+  static const _defaultPins = ['梯廳', '右側', '左側'];
 
-  PinnedSpacesNotifier(this.caseId) : super(_emptyPins) {
+  PinnedSpacesNotifier(this.caseId) : super(_defaultPins) {
     _loadPersisted();
   }
 
   void setPin(int index, String value) {
-    if (index < 0 || index >= 4) return;
+    if (index < 0) return;
     _skipHydrate = true;
     final updated = [...state];
+    while (updated.length <= index) {
+      updated.add('');
+    }
     updated[index] = value.trim();
     state = updated;
     _persist();
@@ -291,12 +297,12 @@ class PinnedSpacesNotifier extends StateNotifier<List<String>> {
       final prefs = await SharedPreferences.getInstance();
       if (_skipHydrate) return;
       final loaded = prefs.getStringList(_persistKey) ?? const <String>[];
-      if (_skipHydrate || loaded.isEmpty) return;
-      final pins = List<String>.filled(4, '');
-      for (int i = 0; i < loaded.length && i < 4; i++) {
-        pins[i] = loaded[i];
+      if (_skipHydrate) return;
+      if (loaded.isEmpty) {
+        state = [..._defaultPins];
+        return;
       }
-      state = pins;
+      state = [...loaded];
     } catch (_) {
       // ignore corrupted payloads
     }
@@ -384,6 +390,61 @@ class CurrentDefectBuildingNotifier extends StateNotifier<String> {
       final loaded = prefs.getString(_persistKey);
       if (loaded == null || _hasLocalWrite) return;
       state = loaded;
+    } catch (_) {
+      // ignore corrupted payloads
+    }
+  }
+}
+
+/// 缺失首頁「棟別切換列」的自訂棟別清單
+final defectBuildingTabsProvider =
+    StateNotifierProvider.family<
+      DefectBuildingTabsNotifier,
+      List<String>,
+      String
+    >((ref, caseId) => DefectBuildingTabsNotifier(caseId));
+
+class DefectBuildingTabsNotifier extends StateNotifier<List<String>> {
+  final String caseId;
+  String get _persistKey => 'defect_building_tabs_v1_$caseId';
+  bool _skipHydrate = false;
+
+  DefectBuildingTabsNotifier(this.caseId) : super(const <String>[]) {
+    _loadPersisted();
+  }
+
+  void addBuilding(String building) {
+    final value = building.trim();
+    if (value.isEmpty || value == '不分棟') return;
+    _skipHydrate = true;
+    state = [...state.where((s) => s != value), value];
+    _persist();
+  }
+
+  void removeBuilding(String building) {
+    final value = building.trim();
+    if (value.isEmpty) return;
+    _skipHydrate = true;
+    state = state.where((s) => s != value).toList();
+    _persist();
+  }
+
+  Future<void> _persist() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_persistKey, state);
+    } catch (_) {
+      // non-fatal
+    }
+  }
+
+  Future<void> _loadPersisted() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_skipHydrate) return;
+      final loaded = prefs.getStringList(_persistKey) ?? const <String>[];
+      if (_skipHydrate || loaded.isEmpty) return;
+      state = loaded.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
     } catch (_) {
       // ignore corrupted payloads
     }

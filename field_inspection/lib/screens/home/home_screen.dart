@@ -39,9 +39,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final activeCases = ref.watch(activeCasesProvider);
-    final submittedCases = ref.watch(submittedCasesProvider);
+    final completedCases = ref.watch(completedCasesProvider);
     final shownActive = _filterCases(activeCases);
-    final shownSubmitted = _filterCases(submittedCases);
+    final completedCount = completedCases.length;
+    final activeGroups = _groupCasesByDate(shownActive);
     final multiSelect = ref.watch(multiSelectModeProvider);
     final selected = ref.watch(selectedCasesProvider);
     final casesAsync = ref.watch(casesProvider);
@@ -99,7 +100,44 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
             ),
-          ] else
+          ] else ...[
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                IconButton(
+                  icon: const Icon(
+                    Icons.inventory_2_outlined,
+                    color: AppColors.text2,
+                  ),
+                  tooltip: '已完成案件',
+                  onPressed: () => context.push('/home/completed'),
+                ),
+                if (completedCount > 0)
+                  Positioned(
+                    right: 6,
+                    top: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.text2,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '$completedCount',
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.black,
+                          fontFamily: 'JetBrains Mono',
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             IconButton(
               icon: const Icon(Icons.logout, color: AppColors.text2),
               onPressed: () async {
@@ -107,6 +145,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 if (context.mounted) context.go('/login');
               },
             ),
+          ],
         ],
       ),
       body: casesAsync.when(
@@ -132,88 +171,53 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                      child: Container(
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: TextField(
-                          onChanged: (v) => setState(() => _query = v),
-                          style: const TextStyle(
-                            color: AppColors.text,
-                            fontSize: 14,
-                          ),
-                          decoration: const InputDecoration(
-                            hintText: '搜尋案件…',
-                            prefixIcon: Icon(
-                              Icons.search,
-                              size: 18,
-                              color: AppColors.text3,
-                            ),
-                            border: InputBorder.none,
-                            contentPadding: EdgeInsets.symmetric(vertical: 10),
-                          ),
-                        ),
+                      child: _CaseSearchBar(
+                        onChanged: (v) => setState(() => _query = v),
+                        hint: '搜尋進行中案件…',
                       ),
                     ),
                   ),
-                  if (shownActive.isNotEmpty) ...[
+                  if (activeGroups.isNotEmpty) ...[
                     _SectionHeader(
                       title: '進行中',
                       count: shownActive.length,
                       color: AppColors.accent,
                     ),
-                    SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (ctx, i) => _CaseCard(
-                          caseModel: shownActive[i],
-                          isSelected: selected.contains(shownActive[i].id),
-                          multiSelect: multiSelect,
-                          onTap: () {
-                            if (multiSelect) {
+                    for (final group in activeGroups) ...[
+                      _DateGroupHeader(
+                        label: group.label,
+                        count: group.items.length,
+                        color: AppColors.accent,
+                      ),
+                      SliverList(
+                        delegate: SliverChildBuilderDelegate((ctx, i) {
+                          final item = group.items[i];
+                          return _CaseCard(
+                            caseModel: item,
+                            isSelected: selected.contains(item.id),
+                            multiSelect: multiSelect,
+                            onTap: () {
+                              if (multiSelect) {
+                                ref
+                                    .read(selectedCasesProvider.notifier)
+                                    .toggle(item.id);
+                              } else {
+                                context.go('/case/${item.id}');
+                              }
+                            },
+                            onLongPress: () {
+                              ref.read(multiSelectModeProvider.notifier).state =
+                                  true;
                               ref
                                   .read(selectedCasesProvider.notifier)
-                                  .toggle(shownActive[i].id);
-                            } else {
-                              context.go('/case/${shownActive[i].id}');
-                            }
-                          },
-                          onLongPress: () {
-                            ref.read(multiSelectModeProvider.notifier).state =
-                                true;
-                            ref
-                                .read(selectedCasesProvider.notifier)
-                                .toggle(shownActive[i].id);
-                          },
-                        ),
-                        childCount: shownActive.length,
+                                  .toggle(item.id);
+                            },
+                          );
+                        }, childCount: group.items.length),
                       ),
-                    ),
+                    ],
                   ],
-                  if (shownSubmitted.isNotEmpty) ...[
-                    _SectionHeader(
-                      title: '已繳交',
-                      count: shownSubmitted.length,
-                      color: AppColors.green,
-                    ),
-                    SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (ctx, i) => _CaseCard(
-                          caseModel: shownSubmitted[i],
-                          isSelected: selected.contains(shownSubmitted[i].id),
-                          multiSelect: multiSelect,
-                          isSubmitted: true,
-                          onTap: () =>
-                              context.go('/case/${shownSubmitted[i].id}'),
-                          onLongPress: () {},
-                        ),
-                        childCount: shownSubmitted.length,
-                      ),
-                    ),
-                  ],
-                  if (shownActive.isEmpty && shownSubmitted.isEmpty)
+                  if (shownActive.isEmpty)
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.all(40),
@@ -313,6 +317,201 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
+class CompletedCasesScreen extends ConsumerStatefulWidget {
+  const CompletedCasesScreen({super.key});
+
+  @override
+  ConsumerState<CompletedCasesScreen> createState() =>
+      _CompletedCasesScreenState();
+}
+
+class _CompletedCasesScreenState extends ConsumerState<CompletedCasesScreen> {
+  String _query = '';
+
+  List<CaseModel> _filterCases(List<CaseModel> input) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return input;
+    return input.where((c) {
+      final name = c.name.toLowerCase();
+      final number = (c.caseNumber ?? '').toLowerCase();
+      final address = (c.address ?? '').toLowerCase();
+      return name.contains(q) || number.contains(q) || address.contains(q);
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final completedCases = ref.watch(completedCasesProvider);
+    final shownCases = _filterCases(completedCases);
+    final groups = _groupCasesByDate(shownCases, preferSubmittedAt: true);
+
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new),
+          onPressed: () => context.pop(),
+        ),
+        title: const Text(
+          '已完成案件',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+        ),
+      ),
+      body: RefreshIndicator(
+        color: AppColors.text2,
+        backgroundColor: AppColors.surface,
+        onRefresh: () async {
+          ref.invalidate(casesProvider);
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        },
+        child: Stack(
+          children: [
+            const _AtmosphereBackground(),
+            CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: _CaseSearchBar(
+                      onChanged: (v) => setState(() => _query = v),
+                      hint: '搜尋已完成案件…',
+                    ),
+                  ),
+                ),
+                if (groups.isNotEmpty) ...[
+                  _SectionHeader(
+                    title: '已完成',
+                    count: shownCases.length,
+                    color: AppColors.text2,
+                  ),
+                  for (final group in groups) ...[
+                    _DateGroupHeader(
+                      label: group.label,
+                      count: group.items.length,
+                      color: AppColors.text2,
+                    ),
+                    SliverList(
+                      delegate: SliverChildBuilderDelegate((ctx, i) {
+                        final item = group.items[i];
+                        return _CaseCard(
+                          caseModel: item,
+                          isSelected: false,
+                          multiSelect: false,
+                          isSubmitted: true,
+                          mutedStyle: true,
+                          onTap: () => context.go('/case/${item.id}'),
+                          onLongPress: () {},
+                        );
+                      }, childCount: group.items.length),
+                    ),
+                  ],
+                ],
+                if (shownCases.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(40),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.archive_outlined,
+                            size: 48,
+                            color: AppColors.text3,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            _query.isEmpty ? '暫無已完成案件' : '找不到符合「$_query」的案件',
+                            style: const TextStyle(
+                              color: AppColors.text2,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SliverToBoxAdapter(child: SizedBox(height: 40)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CaseSearchBar extends StatelessWidget {
+  final ValueChanged<String> onChanged;
+  final String hint;
+
+  const _CaseSearchBar({required this.onChanged, required this.hint});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 44,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: TextField(
+        onChanged: onChanged,
+        style: const TextStyle(color: AppColors.text, fontSize: 14),
+        decoration: InputDecoration(
+          hintText: hint,
+          prefixIcon: const Icon(
+            Icons.search,
+            size: 18,
+            color: AppColors.text3,
+          ),
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+        ),
+      ),
+    );
+  }
+}
+
+class _CaseDateGroup {
+  final String label;
+  final List<CaseModel> items;
+
+  const _CaseDateGroup({required this.label, required this.items});
+}
+
+List<_CaseDateGroup> _groupCasesByDate(
+  List<CaseModel> input, {
+  bool preferSubmittedAt = false,
+}) {
+  final sorted = [...input]
+    ..sort((a, b) {
+      final dateCmp = _resolveCaseDate(
+        b,
+        preferSubmittedAt: preferSubmittedAt,
+      ).compareTo(_resolveCaseDate(a, preferSubmittedAt: preferSubmittedAt));
+      if (dateCmp != 0) return dateCmp;
+      return (a.order ?? 0).compareTo(b.order ?? 0);
+    });
+
+  final map = <String, List<CaseModel>>{};
+  for (final c in sorted) {
+    final date = _resolveCaseDate(c, preferSubmittedAt: preferSubmittedAt);
+    final key = DateFormat('yyyy/MM/dd').format(date);
+    map.putIfAbsent(key, () => <CaseModel>[]).add(c);
+  }
+  return map.entries
+      .map((e) => _CaseDateGroup(label: e.key, items: e.value))
+      .toList();
+}
+
+DateTime _resolveCaseDate(CaseModel c, {bool preferSubmittedAt = false}) {
+  final raw = preferSubmittedAt
+      ? (c.submittedAt ?? c.inspectionDate ?? c.createdAt)
+      : (c.inspectionDate ?? c.createdAt);
+  return DateTime.tryParse(raw) ?? DateTime.fromMillisecondsSinceEpoch(0);
+}
+
 class _AtmosphereBackground extends StatelessWidget {
   const _AtmosphereBackground();
 
@@ -393,11 +592,64 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
+class _DateGroupHeader extends StatelessWidget {
+  final String label;
+  final int count;
+  final Color color;
+
+  const _DateGroupHeader({
+    required this.label,
+    required this.count,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+        child: Row(
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: color,
+                fontFamily: 'JetBrains Mono',
+              ),
+            ),
+            const SizedBox(width: 7),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: color.withValues(alpha: 0.25)),
+              ),
+              child: Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                  color: color,
+                  fontFamily: 'JetBrains Mono',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _CaseCard extends ConsumerWidget {
   final CaseModel caseModel;
   final bool isSelected;
   final bool multiSelect;
   final bool isSubmitted;
+  final bool mutedStyle;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
@@ -406,15 +658,19 @@ class _CaseCard extends ConsumerWidget {
     required this.isSelected,
     required this.multiSelect,
     this.isSubmitted = false,
+    this.mutedStyle = false,
     required this.onTap,
     required this.onLongPress,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final dateStr = caseModel.inspectionDate != null
-        ? _formatDate(caseModel.inspectionDate!)
-        : _formatDate(caseModel.createdAt);
+    final dateRaw = mutedStyle
+        ? (caseModel.submittedAt ??
+              caseModel.inspectionDate ??
+              caseModel.createdAt)
+        : (caseModel.inspectionDate ?? caseModel.createdAt);
+    final dateStr = _formatDate(dateRaw);
     final shenbSlots = ref.watch(shenbSlotsProvider(caseModel.id));
     final shenbDone = shenbSlots.where((s) => s.done).length;
     final shenbTotal = shenbSlots.isNotEmpty
@@ -438,6 +694,21 @@ class _CaseCard extends ConsumerWidget {
         ? (ref.watch(localPhotosClearedProvider(caseModel.id)).valueOrNull ??
               false)
         : false;
+    final caseNumberColor = mutedStyle ? AppColors.text2 : AppColors.accent;
+    final nameColor = mutedStyle ? AppColors.text2 : AppColors.text;
+    final subTextColor = mutedStyle ? AppColors.text2 : AppColors.text3;
+    final cardColor = isSelected
+        ? AppColors.accentAlpha(0.08)
+        : mutedStyle
+        ? AppColors.surface2.withValues(alpha: 0.55)
+        : AppColors.surface;
+    final borderColor = isSelected
+        ? AppColors.accent
+        : mutedStyle
+        ? AppColors.text3.withValues(alpha: 0.45)
+        : isSubmitted
+        ? AppColors.greenAlpha(0.3)
+        : AppColors.border;
 
     return GestureDetector(
       onTap: onTap,
@@ -446,16 +717,9 @@ class _CaseCard extends ConsumerWidget {
         duration: const Duration(milliseconds: 150),
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.accentAlpha(0.08) : AppColors.surface,
+          color: cardColor,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected
-                ? AppColors.accent
-                : isSubmitted
-                ? AppColors.greenAlpha(0.3)
-                : AppColors.border,
-            width: isSelected ? 1.5 : 1,
-          ),
+          border: Border.all(color: borderColor, width: isSelected ? 1.5 : 1),
         ),
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -492,18 +756,18 @@ class _CaseCard extends ConsumerWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.accentAlpha(0.12),
+                              color: caseNumberColor.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: AppColors.accentAlpha(0.25),
+                                color: caseNumberColor.withValues(alpha: 0.25),
                               ),
                             ),
                             child: Text(
                               caseModel.caseNumber!,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
                                 fontFamily: 'JetBrains Mono',
-                                color: AppColors.accent,
+                                color: caseNumberColor,
                               ),
                             ),
                           ),
@@ -512,10 +776,10 @@ class _CaseCard extends ConsumerWidget {
                         Expanded(
                           child: Text(
                             caseModel.name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.text,
+                              color: nameColor,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -530,27 +794,33 @@ class _CaseCard extends ConsumerWidget {
                       children: [
                         _MiniTag(
                           label: '申報 $shenbDone/$shenbTotal',
-                          color: AppColors.blue,
-                          highlighted:
-                              shenbTotal > 0 && shenbDone == shenbTotal,
+                          color: mutedStyle ? AppColors.text2 : AppColors.blue,
+                          highlighted: mutedStyle
+                              ? false
+                              : (shenbTotal > 0 && shenbDone == shenbTotal),
                         ),
                         _MiniTag(
                           label: 'AR $arDone/4',
-                          color: AppColors.purple,
-                          highlighted: arDone == 4,
+                          color: mutedStyle
+                              ? AppColors.text2
+                              : AppColors.purple,
+                          highlighted: mutedStyle ? false : arDone == 4,
                         ),
                         _MiniTag(
                           label: stairTotal == 0
                               ? '樓梯 未設'
                               : '樓梯 $stairDone/$stairTotal',
-                          color: AppColors.accent,
-                          highlighted:
-                              stairTotal > 0 && stairDone == stairTotal,
+                          color: mutedStyle
+                              ? AppColors.text2
+                              : AppColors.accent,
+                          highlighted: mutedStyle
+                              ? false
+                              : (stairTotal > 0 && stairDone == stairTotal),
                         ),
                         _MiniTag(
                           label: '缺失 $defectCount',
-                          color: AppColors.red,
-                          highlighted: defectCount > 0,
+                          color: mutedStyle ? AppColors.text2 : AppColors.red,
+                          highlighted: mutedStyle ? false : defectCount > 0,
                         ),
                         if (pendingUploads > 0)
                           _MiniTag(
@@ -570,18 +840,18 @@ class _CaseCard extends ConsumerWidget {
                     Row(
                       children: [
                         if (caseModel.address != null) ...[
-                          const Icon(
+                          Icon(
                             Icons.location_on_outlined,
                             size: 11,
-                            color: AppColors.text3,
+                            color: subTextColor,
                           ),
                           const SizedBox(width: 3),
                           Expanded(
                             child: Text(
                               caseModel.address!,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
-                                color: AppColors.text3,
+                                color: subTextColor,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -592,17 +862,17 @@ class _CaseCard extends ConsumerWidget {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.calendar_today_outlined,
                           size: 10,
-                          color: AppColors.text3,
+                          color: subTextColor,
                         ),
                         const SizedBox(width: 4),
                         Text(
                           dateStr,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
-                            color: AppColors.text3,
+                            color: subTextColor,
                             fontFamily: 'JetBrains Mono',
                           ),
                         ),
@@ -615,26 +885,38 @@ class _CaseCard extends ConsumerWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.blue.withValues(alpha: 0.12),
+                              color:
+                                  (mutedStyle
+                                          ? AppColors.text2
+                                          : AppColors.blue)
+                                      .withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: AppColors.blue.withValues(alpha: 0.35),
+                                color:
+                                    (mutedStyle
+                                            ? AppColors.text2
+                                            : AppColors.blue)
+                                        .withValues(alpha: 0.35),
                               ),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
                                   Icons.cloud_download_outlined,
                                   size: 9,
-                                  color: AppColors.blue,
+                                  color: mutedStyle
+                                      ? AppColors.text2
+                                      : AppColors.blue,
                                 ),
-                                SizedBox(width: 3),
+                                const SizedBox(width: 3),
                                 Text(
                                   '從雲端載入',
                                   style: TextStyle(
                                     fontSize: 9,
-                                    color: AppColors.blue,
+                                    color: mutedStyle
+                                        ? AppColors.text2
+                                        : AppColors.blue,
                                     fontFamily: 'JetBrains Mono',
                                   ),
                                 ),
@@ -643,16 +925,20 @@ class _CaseCard extends ConsumerWidget {
                           ),
                           const SizedBox(width: 6),
                         ],
-                        _StatusPill(status: caseModel.status),
+                        _StatusPill(
+                          status: caseModel.status,
+                          labelOverride: mutedStyle ? '已完成' : null,
+                          colorOverride: mutedStyle ? AppColors.text2 : null,
+                        ),
                       ],
                     ),
                   ],
                 ),
               ),
               if (!multiSelect)
-                const Icon(
+                Icon(
                   Icons.chevron_right,
-                  color: AppColors.text3,
+                  color: mutedStyle ? AppColors.text2 : AppColors.text3,
                   size: 20,
                 ),
             ],
@@ -674,15 +960,24 @@ class _CaseCard extends ConsumerWidget {
 
 class _StatusPill extends StatelessWidget {
   final CaseStatus status;
-  const _StatusPill({required this.status});
+  final String? labelOverride;
+  final Color? colorOverride;
+
+  const _StatusPill({
+    required this.status,
+    this.labelOverride,
+    this.colorOverride,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final (label, color) = switch (status) {
+    final (defaultLabel, defaultColor) = switch (status) {
       CaseStatus.active => ('進行中', AppColors.accent),
       CaseStatus.submitted => ('已繳交', AppColors.green),
       CaseStatus.completed => ('已完成', AppColors.text2),
     };
+    final label = labelOverride ?? defaultLabel;
+    final color = colorOverride ?? defaultColor;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(

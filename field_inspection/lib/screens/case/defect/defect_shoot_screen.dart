@@ -18,7 +18,7 @@ import '../../../providers/stair_provider.dart';
 import '../../../providers/upload_provider.dart';
 import '../../../widgets/capture_action_panel.dart';
 import '../../../widgets/label_panel.dart';
-import '../../../widgets/photo_preview.dart';
+import 'defect_markup_screen.dart';
 
 class DefectShootScreen extends ConsumerStatefulWidget {
   final String caseId;
@@ -180,6 +180,15 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
     });
   }
 
+  void _openEditPanel(DefectPhoto photo) {
+    setState(() {
+      _category = photo.category;
+      _subCategory = photo.subCategory;
+      _editingPhoto = photo;
+      _pendingUri = photo.uri;
+    });
+  }
+
   // ── LabelPanel callbacks ──────────────────────────────────────────
 
   void _confirmLabel(
@@ -188,14 +197,17 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
     String building,
     String floor,
     String space,
+    String description,
   ) {
     final notifier = ref.read(defectPhotosProvider(widget.caseId).notifier);
     final buildingValue = building.trim().isNotEmpty ? building.trim() : null;
     final floorValue = floor.isNotEmpty ? floorDisplay(floor) : null;
     final spaceValue = space.isNotEmpty ? space : null;
+    final descriptionValue = description.isNotEmpty ? description : null;
 
     if (_editingPhoto != null) {
       final current = _editingPhoto!;
+      final pendingUri = _pendingUri;
       final isUploading = UploadQueue.instance.isUploadingByLocalPath(
         caseId: widget.caseId,
         localFilePath: current.uri,
@@ -221,11 +233,13 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
         building: buildingValue,
       );
       final hasChanged =
+          (pendingUri != null && pendingUri != current.uri) ||
           current.category != category ||
           current.subCategory != subCategory ||
           (current.building ?? '') != (buildingValue ?? '') ||
           (current.floor ?? '') != (floorValue ?? '') ||
           (current.space ?? '') != (spaceValue ?? '') ||
+          (current.description ?? '') != (descriptionValue ?? '') ||
           current.index != newIndex ||
           current.filename != newFilename;
 
@@ -238,8 +252,12 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
         newBuilding: buildingValue,
         newFloor: floorValue,
         newSpace: spaceValue,
+        newDescription: descriptionValue,
         clearUploadedUrl: hasChanged,
       );
+      if (pendingUri != null && pendingUri != current.uri) {
+        notifier.replacePhotoUri(newFilename, pendingUri);
+      }
 
       if (hasChanged) {
         final updated = current.copyWith(
@@ -249,7 +267,9 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
           building: buildingValue,
           floor: floorValue,
           space: spaceValue,
+          description: descriptionValue,
           filename: newFilename,
+          uri: pendingUri ?? current.uri,
           uploadedUrl: null,
         );
         unawaited(_requeueEditedUpload(current.uri, updated));
@@ -271,6 +291,7 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
         building: buildingValue,
         floor: floorValue,
         space: spaceValue,
+        description: descriptionValue,
         filename: filename,
         uri: _pendingUri!,
       );
@@ -295,6 +316,9 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
     if (building.trim().isNotEmpty) {
       ref
           .read(recentBuildingsProvider(widget.caseId).notifier)
+          .addBuilding(building.trim());
+      ref
+          .read(defectBuildingTabsProvider(widget.caseId).notifier)
           .addBuilding(building.trim());
     }
     // 更新最近空間
@@ -451,6 +475,16 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
     } catch (_) {}
   }
 
+  Future<void> _openMarkupEditor() async {
+    final uri = _pendingUri;
+    if (uri == null) return;
+    final outputPath = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => DefectMarkupScreen(imagePath: uri)),
+    );
+    if (!mounted || outputPath == null || outputPath.isEmpty) return;
+    setState(() => _pendingUri = outputPath);
+  }
+
   void _closePanel() {
     setState(() {
       _pendingUri = null;
@@ -586,18 +620,7 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
                   pendingPaths: pendingPaths,
                   failedPaths: failedPaths,
                   uploadingProgressByPath: uploadingProgress,
-                  onPhotoTap: (photo) {
-                    final previewIndex = catPhotos.indexWhere(
-                      (p) => p.filename == photo.filename,
-                    );
-                    if (previewIndex < 0) return;
-                    showPhotoPreview(
-                      context,
-                      paths: catPhotos.map((p) => p.uri).toList(),
-                      initialIndex: previewIndex,
-                      labels: catPhotos.map((p) => p.filename).toList(),
-                    );
-                  },
+                  onPhotoTap: _openEditPanel,
                 ),
               ),
 
@@ -636,9 +659,7 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
               right: 0,
               bottom: 0,
               child: LabelPanel(
-                key: ValueKey(
-                  _editingPhoto?.filename ?? _pendingUri ?? 'panel',
-                ),
+                key: ValueKey(_editingPhoto?.filename ?? 'new_panel'),
                 currentBuilding: currentBuilding,
                 currentFloor: currentFloor,
                 recentBuildings: recentBuildings,
@@ -664,6 +685,7 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
                 onConfirm: _confirmLabel,
                 onSkip: _skipLabel,
                 onCancel: _cancelLabel,
+                onAnnotate: _openMarkupEditor,
                 onRetake: _editingPhoto != null ? _retakePhoto : null,
                 onDelete: _editingPhoto != null ? _deletePhoto : null,
               ),

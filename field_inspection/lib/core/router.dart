@@ -36,6 +36,10 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
     GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),
     GoRoute(
+      path: '/home/completed',
+      builder: (context, state) => const CompletedCasesScreen(),
+    ),
+    GoRoute(
       path: '/new-case',
       builder: (context, state) => const NewCaseScreen(),
     ),
@@ -115,6 +119,11 @@ final GoRouter appRouter = GoRouter(
           path: 'export',
           builder: (context, state) =>
               ExportScreen(caseId: state.pathParameters['caseId']!),
+        ),
+        GoRoute(
+          path: 'notes',
+          builder: (context, state) =>
+              CaseNotesScreen(caseId: state.pathParameters['caseId']!),
         ),
       ],
     ),

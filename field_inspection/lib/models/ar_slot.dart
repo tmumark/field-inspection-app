@@ -13,12 +13,7 @@ class ArSlot {
     this.photoCount = 0,
   });
 
-  ArSlot copyWith({
-    String? id,
-    String? label,
-    bool? done,
-    int? photoCount,
-  }) =>
+  ArSlot copyWith({String? id, String? label, bool? done, int? photoCount}) =>
       ArSlot(
         id: id ?? this.id,
         label: label ?? this.label,
@@ -27,18 +22,18 @@ class ArSlot {
       );
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'label': label,
-        'done': done,
-        'photoCount': photoCount,
-      };
+    'id': id,
+    'label': label,
+    'done': done,
+    'photoCount': photoCount,
+  };
 
   factory ArSlot.fromMap(Map<String, dynamic> m) => ArSlot(
-        id: m['id'] as String,
-        label: m['label'] as String,
-        done: m['done'] as bool? ?? false,
-        photoCount: m['photoCount'] as int? ?? 0,
-      );
+    id: m['id'] as String,
+    label: m['label'] as String,
+    done: m['done'] as bool? ?? false,
+    photoCount: m['photoCount'] as int? ?? 0,
+  );
 
-  String get filename => '$id$label.JPG';
+  String get filename => '${id}_$label.JPG';
 }

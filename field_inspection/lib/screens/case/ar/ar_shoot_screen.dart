@@ -52,7 +52,7 @@ class _ArShootScreenState extends ConsumerState<ArShootScreen> {
     final base = buildArFilename(slot.id, slot.label);
     final filename = photoNumber == 1
         ? base
-        : base.replaceFirst('.JPG', '_$photoNumber.JPG');
+        : buildArMultiFilename(base, slot.label, photoNumber - 1);
     ref
         .read(arPhotosProvider(widget.caseId).notifier)
         .addPhoto(
@@ -153,6 +153,7 @@ class _ArShootScreenState extends ConsumerState<ArShootScreen> {
           slotId: widget.slotId,
           index: index,
           baseFilename: buildArFilename(slot.id, slot.label),
+          slotLabel: slot.label,
         );
     final remain = ref
         .read(arPhotosProvider(widget.caseId).notifier)
