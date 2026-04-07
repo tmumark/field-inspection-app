@@ -6,14 +6,21 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../../core/constants/colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/services/upload_queue.dart';
 import '../../../core/utils/file_naming.dart';
 import '../../../models/stair_model.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../providers/app_theme_provider.dart';
+import '../../../providers/defect_provider.dart';
 import '../../../providers/stair_provider.dart';
 import '../../../providers/upload_provider.dart';
+import '../../../widgets/app_handedness_toggle_button.dart';
+import '../../../widgets/app_theme_toggle_button.dart';
+import '../../../widgets/control_dock.dart';
 import '../../../widgets/floor_panel.dart';
+import '../../../widgets/inspection_table_cell.dart';
+import '../../../widgets/line_filter_chip.dart';
 import '../../../widgets/progress_bar.dart';
 
 class StairCheckScreen extends ConsumerStatefulWidget {
@@ -156,6 +163,149 @@ class _StairCheckScreenState extends ConsumerState<StairCheckScreen> {
     }
   }
 
+  void _openDefectCapture(String building, String stairName, String floor) {
+    ref
+        .read(pendingDefectLocationProvider.notifier)
+        .state = PendingDefectLocation(
+      building: building,
+      stair: stairName,
+      floor: _rawFromDisplay(floor),
+      source: 'stair',
+    );
+    context.go('/case/${widget.caseId}/defect/shoot');
+  }
+
+  void _leaveScreen({required bool returnToDefect}) {
+    if (returnToDefect && Navigator.of(context).canPop()) {
+      context.pop();
+      return;
+    }
+    context.go('/case/${widget.caseId}/stair-setup');
+  }
+
+  Future<void> _openStructureSetup() async {
+    await context.push('/case/${widget.caseId}/stair-setup');
+  }
+
+  Stair? _currentWorkingStair(List<Stair> stairs) {
+    if (_panelBuilding != null && _panelStairName != null) {
+      for (final stair in stairs) {
+        if (stair.buildingValue == _panelBuilding &&
+            stair.name == _panelStairName) {
+          return stair;
+        }
+      }
+    }
+    if (_focusedStairKey != null) {
+      for (final stair in stairs) {
+        if (_stairKey(stair) == _focusedStairKey) {
+          return stair;
+        }
+      }
+    }
+    if (stairs.isNotEmpty) return stairs.first;
+    return null;
+  }
+
+  Future<String?> _promptNextStairName(Stair source, List<Stair> stairs) async {
+    final names = stairs
+        .where((item) => item.buildingValue == source.buildingValue)
+        .map((item) => item.name)
+        .toSet();
+    var suffix = 2;
+    var suggestion = '${source.name}_$suffix';
+    while (names.contains(suggestion)) {
+      suffix++;
+      suggestion = '${source.name}_$suffix';
+    }
+    final tokens = context.appTheme;
+    var value = suggestion;
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: tokens.panel,
+        title: Text(
+          '複製目前樓梯',
+          style: TextStyle(color: tokens.text, fontWeight: FontWeight.w900),
+        ),
+        content: TextFormField(
+          initialValue: suggestion,
+          autofocus: true,
+          style: TextStyle(color: tokens.text),
+          decoration: InputDecoration(
+            hintText: '輸入下一支樓梯名稱',
+            hintStyle: TextStyle(color: tokens.textSubtle),
+          ),
+          onChanged: (next) => value = next,
+          onFieldSubmitted: (_) => Navigator.pop(ctx, value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, value.trim()),
+            child: Text(
+              '複製並切換',
+              style: TextStyle(
+                color: tokens.accent,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _duplicateCurrentStairAndContinue(List<Stair> stairs) async {
+    final source = _currentWorkingStair(stairs);
+    if (source == null) return;
+    final name = await _promptNextStairName(source, stairs);
+    if (!mounted || name == null) return;
+    final normalized = name.trim();
+    if (normalized.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('樓梯名稱不可為空')));
+      return;
+    }
+    final duplicated = stairs.any(
+      (item) =>
+          item.buildingValue == source.buildingValue && item.name == normalized,
+    );
+    if (duplicated) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('該棟別已有同名樓梯')));
+      return;
+    }
+
+    final copied = Stair(
+      name: normalized,
+      building: source.buildingValue,
+      top: source.top,
+      bottom: source.bottom,
+      extraFloors: [...source.extraFloors],
+    );
+    ref.read(stairsProvider(widget.caseId).notifier).addStair(copied);
+    ref
+        .read(currentStairBuildingProvider(widget.caseId).notifier)
+        .setBuilding(copied.buildingValue);
+    ref.read(selectedStairProvider(widget.caseId).notifier).state =
+        '${copied.buildingValue}||${copied.name}';
+    final firstFloor = copied.allFloors.first;
+    ref.read(pendingStairFloorProvider(widget.caseId).notifier).state =
+        firstFloor;
+    _focusStair(copied);
+    _openPanel(copied.buildingValue, copied.name, firstFloor);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('已複製 ${source.name}，切換到 ${copied.name}')),
+    );
+  }
+
   Future<void> _deletePhotoAt({
     required String building,
     required String stairName,
@@ -164,33 +314,33 @@ class _StairCheckScreenState extends ConsumerState<StairCheckScreen> {
   }) async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
-          '刪除照片',
-          style: TextStyle(color: AppColors.text, fontWeight: FontWeight.w900),
-        ),
-        content: const Text(
-          '確定刪除這張照片？',
-          style: TextStyle(color: AppColors.text2),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消', style: TextStyle(color: AppColors.text2)),
+      builder: (_) {
+        final tokens = context.appTheme;
+        return AlertDialog(
+          backgroundColor: tokens.panel,
+          title: Text(
+            '刪除照片',
+            style: TextStyle(color: tokens.text, fontWeight: FontWeight.w900),
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text(
-              '刪除',
-              style: TextStyle(
-                color: AppColors.red,
-                fontWeight: FontWeight.w900,
+          content: Text('確定刪除這張照片？', style: TextStyle(color: tokens.textMuted)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text('取消', style: TextStyle(color: tokens.textMuted)),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(
+                '刪除',
+                style: TextStyle(
+                  color: tokens.danger,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
     if (confirm != true) return;
     final photos = ref
@@ -362,22 +512,32 @@ class _StairCheckScreenState extends ConsumerState<StairCheckScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final target = ref.read(selectedStairProvider(widget.caseId));
+      final targetFloor = ref.read(pendingStairFloorProvider(widget.caseId));
       final stair = stairs.firstWhere(
         (s) => _stairKey(s) == target,
         orElse: () => stairs.first,
       );
       ref.read(selectedStairProvider(widget.caseId).notifier).state = null;
+      ref.read(pendingStairFloorProvider(widget.caseId).notifier).state = null;
       _focusStair(stair);
-      final initialFloor = stair.allFloors.firstWhere(
-        (f) => !stair.isFloorDone(f),
-        orElse: () => stair.allFloors.first,
-      );
+      final initialFloor =
+          targetFloor != null && stair.allFloors.contains(targetFloor)
+          ? targetFloor
+          : stair.allFloors.firstWhere(
+              (f) => !stair.isFloorDone(f),
+              orElse: () => stair.allFloors.first,
+            );
       _openPanel(stair.buildingValue, stair.name, initialFloor);
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    final returnToDefect =
+        GoRouterState.of(context).uri.queryParameters['return'] == 'defect';
+    final handedness = ref.watch(appHandednessProvider);
+    final preferPrimaryOnLeft = handedness == AppHandedness.left;
     final stairs = ref.watch(stairsProvider(widget.caseId));
     final customBuildingTabs = ref.watch(
       stairBuildingTabsProvider(widget.caseId),
@@ -461,12 +621,13 @@ class _StairCheckScreenState extends ConsumerState<StairCheckScreen> {
         : _focusedStairKey;
 
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: tokens.canvas,
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new),
-          onPressed: () => context.go('/case/${widget.caseId}/stair-setup'),
+          onPressed: () => _leaveScreen(returnToDefect: returnToDefect),
         ),
+        titleSpacing: 8,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -477,29 +638,35 @@ class _StairCheckScreenState extends ConsumerState<StairCheckScreen> {
             if (hasPanel)
               Text(
                 '$_panelStairName · $_panelFloor',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10,
                   fontFamily: 'JetBrains Mono',
-                  color: AppColors.accent,
+                  color: tokens.accent,
                 ),
               ),
           ],
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: TextButton(
-              onPressed: () => context.go('/case/${widget.caseId}/stair-setup'),
-              child: const Text(
-                '設定',
-                style: TextStyle(
-                  color: AppColors.accent,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
+          if (stairs.isNotEmpty)
+            TextButton.icon(
+              onPressed: () => _duplicateCurrentStairAndContinue(stairs),
+              icon: const Icon(Icons.copy_outlined, size: 18),
+              label: const Text(
+                '下一支',
+                style: TextStyle(fontWeight: FontWeight.w900),
               ),
             ),
-          ),
+          if (returnToDefect)
+            TextButton.icon(
+              onPressed: () => _leaveScreen(returnToDefect: true),
+              icon: const Icon(Icons.assignment_return_outlined, size: 18),
+              label: const Text(
+                '回缺失',
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
+            ),
+          const AppHandednessToggleButton(padding: EdgeInsets.only(right: 4)),
+          const AppThemeToggleButton(),
         ],
       ),
       body: Stack(
@@ -507,71 +674,72 @@ class _StairCheckScreenState extends ConsumerState<StairCheckScreen> {
           // ── Scrollable checklist ─────────────────────────────
           Column(
             children: [
-              // Progress header
-              Container(
-                color: AppColors.surface,
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              TopFunctionDock(
+                label: '功能',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (stairs.isNotEmpty)
+                      TextButton(
+                        onPressed: () =>
+                            _duplicateCurrentStairAndContinue(stairs),
+                        child: const Text('複製目前樓梯'),
+                      ),
+                    if (returnToDefect)
+                      TextButton(
+                        onPressed: () => _leaveScreen(returnToDefect: true),
+                        child: const Text('返回缺失'),
+                      ),
+                    TextButton(
+                      onPressed: _openStructureSetup,
+                      child: const Text('樓梯結構'),
+                    ),
+                  ],
+                ),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        const Text(
-                          '已完成',
+                        Text(
+                          activeBuilding.isEmpty ? '全部棟別' : activeBuilding,
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w900,
-                            color: AppColors.text,
+                            color: tokens.text,
                           ),
                         ),
                         const SizedBox(width: 6),
                         Text(
                           '${notifier.doneFloors} / ${notifier.totalFloors} 個樓層',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontFamily: 'JetBrains Mono',
-                            color: AppColors.accent,
+                            color: tokens.accent,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     AppProgressBar(
                       progress: notifier.progress,
-                      color: AppColors.accent,
-                      height: 4,
+                      color: tokens.accent,
+                      height: 6,
                     ),
-                  ],
-                ),
-              ),
-              if (stairs.isNotEmpty)
-                Container(
-                  color: AppColors.surface.withValues(alpha: 0.7),
-                  padding: const EdgeInsets.fromLTRB(10, 3, 10, 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+                    if (stairs.isNotEmpty) ...[
+                      const SizedBox(height: 10),
                       SizedBox(
-                        height: 32,
+                        height: 38,
                         child: ListView(
                           scrollDirection: Axis.horizontal,
                           children: [
-                            _BuildingNavChip(
-                              label: '不分棟',
-                              selected: activeBuilding.isEmpty,
-                              onTap: () => ref
-                                  .read(
-                                    currentStairBuildingProvider(
-                                      widget.caseId,
-                                    ).notifier,
-                                  )
-                                  .setBuilding(''),
-                            ),
-                            const SizedBox(width: 6),
                             ...allBuildings.map(
                               (b) => Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: _BuildingNavChip(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: LineFilterChip(
                                   label: b,
+                                  value:
+                                      '${stairs.where((s) => s.buildingValue == b).length}',
                                   selected: activeBuilding == b,
                                   onTap: () => ref
                                       .read(
@@ -579,76 +747,87 @@ class _StairCheckScreenState extends ConsumerState<StairCheckScreen> {
                                           widget.caseId,
                                         ).notifier,
                                       )
-                                      .setBuilding(b),
+                                      .setBuilding(
+                                        activeBuilding == b ? '' : b,
+                                      ),
                                 ),
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 6),
                       _StairQuickNavRow(
                         stairs: visibleStairs,
                         activeStairKey: activeStairKey,
                         onSelect: _focusStair,
                       ),
                     ],
-                  ),
-                ),
-              // Stair groups
-              Expanded(
-                child: ListView(
-                  controller: _stairsScrollController,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 180),
-                  children: [
-                    for (final entry in groupedVisibleStairs.entries) ...[
-                      if (activeBuilding.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
-                          child: Row(
-                            children: [
-                              Text(
-                                entry.key.isEmpty ? '不分棟' : entry.key,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w900,
-                                  color: AppColors.text2,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                '${entry.value.length} 個樓梯',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontFamily: 'JetBrains Mono',
-                                  color: AppColors.text3,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      for (final stair in entry.value)
-                        KeyedSubtree(
-                          key: _stairSectionKeys[_stairKey(stair)],
-                          child: _StairGroup(
-                            stair: stair,
-                            activeFloor:
-                                _panelStairName == stair.name &&
-                                    _panelBuilding == stair.buildingValue
-                                ? _panelFloor
-                                : null,
-                            onFloorTap: (displayFloor) => _openPanel(
-                              stair.buildingValue,
-                              stair.name,
-                              displayFloor,
-                            ),
-                            onAddFloor: () => _showAddFloorDialog(stair),
-                          ),
-                        ),
-                      if (activeBuilding.isEmpty) const SizedBox(height: 1),
-                    ],
                   ],
                 ),
+              ),
+              // Stair groups
+              Expanded(
+                child: visibleStairs.isEmpty
+                    ? _EmptyStairStructureState(
+                        buildingLabel: activeBuilding.isEmpty
+                            ? '目前尚未建立樓梯結構'
+                            : '$activeBuilding 尚未建立樓梯',
+                        onOpenStructure: _openStructureSetup,
+                      )
+                    : ListView(
+                        controller: _stairsScrollController,
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 180),
+                        children: [
+                          for (final entry in groupedVisibleStairs.entries) ...[
+                            if (activeBuilding.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
+                                child: Row(
+                                  children: [
+                                    Text(
+                                      entry.key.isEmpty ? '未指定棟別' : entry.key,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: tokens.textMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '${entry.value.length} 個樓梯',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontFamily: 'JetBrains Mono',
+                                        color: tokens.textSubtle,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            for (final stair in entry.value)
+                              KeyedSubtree(
+                                key: _stairSectionKeys[_stairKey(stair)],
+                                child: _StairGroup(
+                                  stair: stair,
+                                  activeFloor:
+                                      _panelStairName == stair.name &&
+                                          _panelBuilding == stair.buildingValue
+                                      ? _panelFloor
+                                      : null,
+                                  onFloorTap: (displayFloor) => _openPanel(
+                                    stair.buildingValue,
+                                    stair.name,
+                                    displayFloor,
+                                  ),
+                                  onAddFloor: () => _showAddFloorDialog(stair),
+                                ),
+                              ),
+                            if (activeBuilding.isEmpty)
+                              const SizedBox(height: 1),
+                          ],
+                        ],
+                      ),
               ),
             ],
           ),
@@ -701,6 +880,11 @@ class _StairCheckScreenState extends ConsumerState<StairCheckScreen> {
                   _panelStairName!,
                   _panelFloor!,
                 ),
+                onRecordDefect: () => _openDefectCapture(
+                  _panelBuilding ?? '',
+                  _panelStairName!,
+                  _panelFloor!,
+                ),
                 onDone: () => _markDone(
                   _panelBuilding ?? '',
                   _panelStairName!,
@@ -716,6 +900,7 @@ class _StairCheckScreenState extends ConsumerState<StairCheckScreen> {
                 pendingPaths: pendingPaths,
                 failedPaths: failedPaths,
                 uploadingProgressByPath: uploadingProgress,
+                preferPrimaryOnLeft: preferPrimaryOnLeft,
               ),
             ),
         ],
@@ -724,17 +909,18 @@ class _StairCheckScreenState extends ConsumerState<StairCheckScreen> {
   }
 
   Future<void> _showAddFloorDialog(Stair stair) async {
+    final tokens = context.appTheme;
     // Default suggestion: next basement floor
     final suggestion = stair.bottom < 0 ? 'B${-stair.bottom + 1}F' : 'B1F';
     final controller = TextEditingController(text: suggestion);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
+        backgroundColor: tokens.panel,
         title: Text(
           '新增樓層 — 樓梯 ${stair.name}',
-          style: const TextStyle(
-            color: AppColors.text,
+          style: TextStyle(
+            color: tokens.text,
             fontWeight: FontWeight.w900,
             fontSize: 16,
           ),
@@ -742,15 +928,15 @@ class _StairCheckScreenState extends ConsumerState<StairCheckScreen> {
         content: TextField(
           controller: controller,
           autofocus: true,
-          style: const TextStyle(color: AppColors.text),
-          decoration: const InputDecoration(
+          style: TextStyle(color: tokens.text),
+          decoration: InputDecoration(
             hintText: '樓層名稱，例如 B3F、屋頂、機房',
-            hintStyle: TextStyle(color: AppColors.text3),
+            hintStyle: TextStyle(color: tokens.textSubtle),
             enabledBorder: UnderlineInputBorder(
-              borderSide: BorderSide(color: AppColors.border),
+              borderSide: BorderSide(color: tokens.stroke),
             ),
             focusedBorder: UnderlineInputBorder(
-              borderSide: BorderSide(color: AppColors.accent),
+              borderSide: BorderSide(color: tokens.accent),
             ),
           ),
           onSubmitted: (_) => Navigator.pop(ctx, true),
@@ -758,14 +944,14 @@ class _StairCheckScreenState extends ConsumerState<StairCheckScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消', style: TextStyle(color: AppColors.text3)),
+            child: Text('取消', style: TextStyle(color: tokens.textSubtle)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(
+            child: Text(
               '新增',
               style: TextStyle(
-                color: AppColors.accent,
+                color: tokens.accent,
                 fontWeight: FontWeight.w900,
               ),
             ),
@@ -793,6 +979,58 @@ class _StairCheckScreenState extends ConsumerState<StairCheckScreen> {
   }
 }
 
+class _EmptyStairStructureState extends StatelessWidget {
+  final String buildingLabel;
+  final VoidCallback onOpenStructure;
+
+  const _EmptyStairStructureState({
+    required this.buildingLabel,
+    required this.onOpenStructure,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.stairs_outlined, size: 36, color: tokens.textSubtle),
+            const SizedBox(height: 12),
+            Text(
+              buildingLabel,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: tokens.text,
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '先新增一支樓梯，再直接開始拍攝或記缺失。',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: tokens.textMuted,
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: onOpenStructure,
+              icon: const Icon(Icons.add_home_work_outlined, size: 18),
+              label: const Text('新增樓梯結構'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _StairQuickNavRow extends StatelessWidget {
   final List<Stair> stairs;
   final String? activeStairKey;
@@ -806,8 +1044,9 @@ class _StairQuickNavRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     return SizedBox(
-      height: 26,
+      height: 34,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 1),
@@ -823,14 +1062,15 @@ class _StairQuickNavRow extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 52),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
-                  color: isActive
-                      ? AppColors.accent.withValues(alpha: 0.14)
-                      : AppColors.surface,
-                  borderRadius: BorderRadius.circular(999),
+                  color: isActive ? tokens.tableCellActive : tokens.panel,
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: isActive ? AppColors.accent : AppColors.border,
+                    color: isActive ? tokens.accent : tokens.stroke,
                   ),
                 ),
                 child: Row(
@@ -842,9 +1082,9 @@ class _StairQuickNavRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 11,
                           fontWeight: FontWeight.w800,
-                          color: isActive ? AppColors.accent : AppColors.text2,
+                          color: isActive ? tokens.text : tokens.textMuted,
                         ),
                       ),
                     ),
@@ -852,9 +1092,9 @@ class _StairQuickNavRow extends StatelessWidget {
                     Text(
                       '${stair.doneCount}/${stair.totalFloors}',
                       style: TextStyle(
-                        fontSize: 8.8,
+                        fontSize: 9.5,
                         fontFamily: 'JetBrains Mono',
-                        color: isActive ? AppColors.accent : AppColors.text3,
+                        color: isActive ? tokens.accent : tokens.textSubtle,
                       ),
                     ),
                   ],
@@ -863,44 +1103,6 @@ class _StairQuickNavRow extends StatelessWidget {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-class _BuildingNavChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _BuildingNavChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.accentAlpha(0.16) : AppColors.surface2,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: selected ? AppColors.accent : AppColors.border,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            color: selected ? AppColors.accent : AppColors.text2,
-          ),
-        ),
       ),
     );
   }
@@ -923,65 +1125,74 @@ class _StairGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Group header
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Row(
-            children: [
-              Text(
-                '樓梯 ${stair.name}',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.text,
+    final tokens = context.appTheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: tokens.panel,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tokens.stroke),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Group header
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                Text(
+                  stair.name,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.text,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '${stair.doneCount}/${stair.totalFloors}',
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  fontFamily: 'JetBrains Mono',
-                  color: AppColors.text3,
+                const SizedBox(width: 6),
+                Text(
+                  '${stair.doneCount}/${stair.totalFloors}',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontFamily: 'JetBrains Mono',
+                    color: tokens.accent,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
 
-        // Floor grid (4 columns) + add-floor cell at end
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 6,
-            crossAxisSpacing: 5,
-            mainAxisSpacing: 5,
-            childAspectRatio: 1.06,
+          // Floor grid (4 columns) + add-floor cell at end
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 6,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+              childAspectRatio: 1.06,
+            ),
+            itemCount: stair.allFloors.length + 1,
+            itemBuilder: (ctx, i) {
+              // Last item → add-floor button
+              if (i == stair.allFloors.length) {
+                return _AddFloorCell(onTap: onAddFloor);
+              }
+              final displayFloor = stair.allFloors[i];
+              final isDone = stair.isFloorDone(displayFloor);
+              final isActive = activeFloor == displayFloor;
+
+              return _FloorCell(
+                floor: displayFloor,
+                isDone: isDone,
+                isActive: isActive,
+                onTap: () => onFloorTap(displayFloor),
+              );
+            },
           ),
-          itemCount: stair.allFloors.length + 1,
-          itemBuilder: (ctx, i) {
-            // Last item → add-floor button
-            if (i == stair.allFloors.length) {
-              return _AddFloorCell(onTap: onAddFloor);
-            }
-            final displayFloor = stair.allFloors[i];
-            final isDone = stair.isFloorDone(displayFloor);
-            final isActive = activeFloor == displayFloor;
-
-            return _FloorCell(
-              floor: displayFloor,
-              isDone: isDone,
-              isActive: isActive,
-              onTap: () => onFloorTap(displayFloor),
-            );
-          },
-        ),
-        const SizedBox(height: 12),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -994,23 +1205,17 @@ class _AddFloorCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(color: AppColors.border, width: 1),
+          color: tokens.panelRaised,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: tokens.stroke, width: 1),
         ),
-        child: const Center(
-          child: Text(
-            '+',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppColors.text3,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
+        child: Center(
+          child: Icon(Icons.add, size: 18, color: tokens.textSubtle),
         ),
       ),
     );
@@ -1034,46 +1239,15 @@ class _FloorCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget cell = GestureDetector(
+    Widget cell = InspectionTableCell(
+      label: floor,
+      photoCount: 0,
+      state: isDone
+          ? InspectionCellState.done
+          : isActive
+          ? InspectionCellState.active
+          : InspectionCellState.idle,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        decoration: BoxDecoration(
-          color: isDone
-              ? AppColors.green.withValues(alpha: 0.07)
-              : isActive
-              ? AppColors.accent.withValues(alpha: 0.09)
-              : AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isDone
-                ? AppColors.green.withValues(alpha: 0.45)
-                : isActive
-                ? AppColors.accent
-                : AppColors.border,
-            width: isActive ? 1.8 : 1,
-          ),
-        ),
-        child: Stack(
-          children: [
-            Center(
-              child: Text(
-                floor,
-                style: TextStyle(
-                  fontSize: 10.8,
-                  fontWeight: FontWeight.w900,
-                  fontFamily: 'JetBrains Mono',
-                  color: isDone
-                      ? AppColors.green
-                      : isActive
-                      ? AppColors.accent
-                      : AppColors.text,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
 
     // Pulsing border animation when active

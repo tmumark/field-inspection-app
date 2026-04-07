@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import '../core/theme/app_theme.dart';
 import '../core/constants/colors.dart';
 import '../core/constants/defects.dart';
 import '../core/utils/file_naming.dart';
@@ -12,7 +13,10 @@ import '../providers/defect_provider.dart';
 
 class LabelPanel extends StatefulWidget {
   final String currentBuilding; // 棟別 e.g. "A棟"
+  final String currentStair; // 樓梯 e.g. "A梯"
   final String currentFloor; // raw floor e.g. "1", "B1"
+  final String currentSpace; // 空間 e.g. "公共區"
+  final bool lockLocation; // 位置先行入口時鎖定棟別/樓梯/樓層
   final List<String> recentBuildings; // max 5
   final List<String> recentSpaces; // max 5
   final List<String> pinnedSpaces; // fixed 4 slots
@@ -41,11 +45,15 @@ class LabelPanel extends StatefulWidget {
   final VoidCallback? onAnnotate; // 畫筆標記
   final VoidCallback? onRetake; // edit mode 才顯示
   final VoidCallback? onDelete; // edit mode 才顯示
+  final bool preferPrimaryOnLeft;
 
   const LabelPanel({
     super.key,
     required this.currentBuilding,
+    this.currentStair = '',
     required this.currentFloor,
+    this.currentSpace = '',
+    this.lockLocation = false,
     required this.recentBuildings,
     required this.recentSpaces,
     required this.pinnedSpaces,
@@ -66,6 +74,7 @@ class LabelPanel extends StatefulWidget {
     this.onAnnotate,
     this.onRetake,
     this.onDelete,
+    this.preferPrimaryOnLeft = false,
   });
 
   @override
@@ -76,6 +85,7 @@ const _kBaseQuickFloorRaws = ['R', '1', 'B1'];
 
 class _LabelPanelState extends State<LabelPanel> {
   late String _building;
+  late String _stair;
   late String _floor;
   late String _selectedCategory;
   late String _selectedSubCategory;
@@ -107,6 +117,7 @@ class _LabelPanelState extends State<LabelPanel> {
       // Edit mode：帶入已存的 floor / space
       final photo = widget.editingPhoto!;
       _building = (photo.building ?? widget.currentBuilding).trim();
+      _stair = (photo.stair ?? widget.currentStair).trim();
       _floor = floorDisplayToRaw(photo.floor ?? widget.currentFloor);
       _spaceController.text = photo.space ?? '';
       _descriptionController.text = photo.description ?? '';
@@ -115,7 +126,9 @@ class _LabelPanelState extends State<LabelPanel> {
     } else {
       // 新照片 mode：帶入跨 shot 保留的樓層，清空空間
       _building = widget.currentBuilding.trim();
+      _stair = widget.currentStair.trim();
       _floor = widget.currentFloor;
+      _spaceController.text = widget.currentSpace.trim();
       _selectedCategory = widget.category;
       _selectedSubCategory = widget.subCategory;
     }
@@ -259,16 +272,17 @@ class _LabelPanelState extends State<LabelPanel> {
     if (!mounted || _inputDialogOpen) return null;
     _inputDialogOpen = true;
     var value = initialValue;
+    final tokens = context.appTheme;
     try {
       final result = await showDialog<String>(
         context: context,
         useRootNavigator: true,
         builder: (ctx) => AlertDialog(
-          backgroundColor: AppColors.surface,
+          backgroundColor: tokens.panel,
           title: Text(
             title,
-            style: const TextStyle(
-              color: AppColors.text,
+            style: TextStyle(
+              color: tokens.text,
               fontSize: 16,
               fontWeight: FontWeight.w900,
             ),
@@ -276,10 +290,10 @@ class _LabelPanelState extends State<LabelPanel> {
           content: TextFormField(
             initialValue: initialValue,
             autofocus: true,
-            style: const TextStyle(color: AppColors.text),
+            style: TextStyle(color: tokens.text),
             decoration: InputDecoration(
               hintText: hintText,
-              hintStyle: const TextStyle(color: AppColors.text3),
+              hintStyle: TextStyle(color: tokens.textSubtle),
             ),
             onChanged: (v) => value = v,
             onFieldSubmitted: (_) => Navigator.pop(ctx, value.trim()),
@@ -287,14 +301,14 @@ class _LabelPanelState extends State<LabelPanel> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消', style: TextStyle(color: AppColors.text2)),
+              child: Text('取消', style: TextStyle(color: tokens.textMuted)),
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, value.trim()),
               child: Text(
                 confirmText,
-                style: const TextStyle(
-                  color: AppColors.accent,
+                style: TextStyle(
+                  color: tokens.accent,
                   fontWeight: FontWeight.w900,
                 ),
               ),
@@ -432,6 +446,16 @@ class _LabelPanelState extends State<LabelPanel> {
     return _previewFilename.substring(0, dot);
   }
 
+  String get _locationContextLabel {
+    final parts = <String>[
+      if (_building.trim().isNotEmpty) _building.trim(),
+      if (_stair.trim().isNotEmpty) _stair.trim(),
+      if (_floor.trim().isNotEmpty) floorDisplay(_floor),
+      if (_spaceController.text.trim().isNotEmpty) _spaceController.text.trim(),
+    ];
+    return parts.join(' / ');
+  }
+
   Future<void> _confirm() async {
     final building = _buildingController.text.trim();
     if (_floor.trim().isEmpty) {
@@ -502,17 +526,13 @@ class _LabelPanelState extends State<LabelPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     final selectedCat = _selectedCatData;
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-        border: Border(
-          top: BorderSide(
-            color: AppColors.accent.withValues(alpha: 0.5),
-            width: 1.5,
-          ),
-        ),
+        color: tokens.panel,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+        border: Border(top: BorderSide(color: tokens.strokeStrong, width: 1)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.35),
@@ -524,677 +544,887 @@ class _LabelPanelState extends State<LabelPanel> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
       child: SafeArea(
         top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.82,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Handle
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.border,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+        child: SizedBox(
+          height: MediaQuery.of(context).size.height * 0.82,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: tokens.stroke,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                const SizedBox(height: 10),
-
-                // 正在登記的照片 + 目前類別資訊（prototype/defect-form.html）
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 210,
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: File(widget.previewPhotoUri).existsSync()
-                              ? Image.file(
-                                  File(widget.previewPhotoUri),
-                                  fit: BoxFit.cover,
-                                )
-                              : Container(
-                                  color: AppColors.bg,
-                                  alignment: Alignment.center,
-                                  child: const Icon(
-                                    Icons.broken_image,
-                                    color: AppColors.text3,
-                                  ),
-                                ),
-                        ),
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.transparent,
-                                    Colors.black.withValues(alpha: 0.68),
-                                  ],
+              ),
+              const SizedBox(height: 10),
+              const _PanelDockLabel('功能'),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 180,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: File(widget.previewPhotoUri).existsSync()
+                            ? Image.file(
+                                File(widget.previewPhotoUri),
+                                fit: BoxFit.cover,
+                              )
+                            : Container(
+                                color: tokens.panelRaised,
+                                alignment: Alignment.center,
+                                child: Icon(
+                                  Icons.broken_image,
+                                  color: tokens.textSubtle,
                                 ),
                               ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          top: 10,
-                          left: 10,
-                          child: GestureDetector(
-                            onTap: widget.onAnnotate,
-                            child: Opacity(
-                              opacity: widget.onAnnotate != null ? 1.0 : 0.4,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.45),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: AppColors.border,
-                                    width: 0.8,
-                                  ),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.edit_outlined,
-                                      size: 12,
-                                      color: AppColors.text,
-                                    ),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      '畫筆標記',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.text,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          top: 10,
-                          right: 10,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
+                      ),
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.45),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: AppColors.border,
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Text(
-                              '第 $_previewPhotoIndex 張',
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontFamily: 'JetBrains Mono',
-                                color: AppColors.text2,
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.transparent,
+                                  Colors.black.withValues(alpha: 0.68),
+                                ],
                               ),
                             ),
                           ),
                         ),
-                        Positioned(
-                          left: 12,
-                          right: 12,
-                          bottom: 10,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      '${_isEditMode ? '✏️' : '📷'} $_selectedCategory › $_selectedSubCategory',
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.text,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      _previewFilenameNoExt,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                        fontFamily: 'JetBrains Mono',
-                                        shadows: [
-                                          Shadow(
-                                            color: Colors.black.withValues(
-                                              alpha: 0.55,
-                                            ),
-                                            blurRadius: 6,
-                                            offset: const Offset(0, 1),
-                                          ),
-                                        ],
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
+                      ),
+                      Positioned(
+                        top: 10,
+                        left: widget.preferPrimaryOnLeft ? null : 10,
+                        right: widget.preferPrimaryOnLeft ? 10 : null,
+                        child: GestureDetector(
+                          onTap: widget.onAnnotate,
+                          child: Opacity(
+                            opacity: widget.onAnnotate != null ? 1.0 : 0.4,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.15),
+                                  width: 0.8,
                                 ),
                               ),
-                              if (_isEditMode)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.edit_outlined,
+                                    size: 12,
+                                    color: Colors.white,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.red.withValues(
-                                      alpha: 0.14,
-                                    ),
-                                    border: Border.all(
-                                      color: AppColors.red.withValues(
-                                        alpha: 0.4,
-                                      ),
-                                    ),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Text(
-                                    '編輯',
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '畫筆標記',
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: AppColors.red,
+                                      color: Colors.white,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        top: 10,
+                        right: widget.preferPrimaryOnLeft ? null : 10,
+                        left: widget.preferPrimaryOnLeft ? 10 : null,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.15),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Text(
+                            '第 $_previewPhotoIndex 張',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontFamily: 'JetBrains Mono',
+                              color: Colors.white.withValues(alpha: 0.9),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 12,
+                        right: 12,
+                        bottom: 10,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '$_selectedCategory / $_selectedSubCategory',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    _previewFilenameNoExt,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.9,
+                                      ),
+                                      fontFamily: 'JetBrains Mono',
+                                      shadows: [
+                                        Shadow(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.55,
+                                          ),
+                                          blurRadius: 6,
+                                          offset: const Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_isEditMode)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
                                 ),
-                            ],
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.18),
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '編輯',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.white.withValues(alpha: 0.92),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _RowLabel('類別'),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 42,
+                            child: DropdownButtonFormField<String>(
+                              key: ValueKey('cat_$_selectedCategory'),
+                              initialValue: _selectedCategory,
+                              isExpanded: true,
+                              dropdownColor: tokens.panelRaised,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                filled: true,
+                                fillColor: tokens.panelRaised,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 9,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: tokens.stroke),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: tokens.stroke),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: tokens.accent),
+                                ),
+                              ),
+                              items: widget.categories.map((c) {
+                                return DropdownMenuItem<String>(
+                                  value: c.name,
+                                  child: Text(
+                                    c.name,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: tokens.text,
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: (v) {
+                                if (v != null) _setCategory(v);
+                              },
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: SizedBox(
+                            height: 42,
+                            child: DropdownButtonFormField<String>(
+                              key: ValueKey('sub_$_selectedSubCategory'),
+                              initialValue: _selectedSubCategory,
+                              isExpanded: true,
+                              dropdownColor: tokens.panelRaised,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                filled: true,
+                                fillColor: tokens.panelRaised,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 9,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: tokens.stroke),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: tokens.stroke),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: tokens.accent),
+                                ),
+                              ),
+                              items: selectedCat.subCategories.map((sub) {
+                                return DropdownMenuItem<String>(
+                                  value: sub,
+                                  child: Text(
+                                    sub,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: tokens.text,
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: (v) {
+                                if (v != null) _setSubCategory(v);
+                              },
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 14),
-
-                // 類別
+                ],
+              ),
+              if (_stair.isNotEmpty || widget.lockLocation) ...[
+                const SizedBox(height: 10),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const _RowLabel('類別'),
+                    const _RowLabel('位置'),
                     Expanded(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: SizedBox(
-                              height: 42,
-                              child: DropdownButtonFormField<String>(
-                                key: ValueKey('cat_$_selectedCategory'),
-                                initialValue: _selectedCategory,
-                                isExpanded: true,
-                                dropdownColor: AppColors.surface2,
-                                decoration: const InputDecoration(
-                                  isDense: true,
-                                  contentPadding: EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 9,
-                                  ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: widget.lockLocation
+                              ? tokens.tableCellActive
+                              : tokens.panelRaised,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: widget.lockLocation
+                                ? tokens.info.withValues(alpha: 0.55)
+                                : tokens.stroke,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              widget.lockLocation
+                                  ? Icons.lock_outline_rounded
+                                  : Icons.location_on_outlined,
+                              size: 15,
+                              color: widget.lockLocation
+                                  ? tokens.info
+                                  : tokens.textMuted,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _locationContextLabel.isEmpty
+                                    ? '未指定位置'
+                                    : _locationContextLabel,
+                                style: const TextStyle(
+                                  color: AppColors.text,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
                                 ),
-                                items: widget.categories.map((c) {
-                                  return DropdownMenuItem<String>(
-                                    value: c.name,
-                                    child: Text(
-                                      '${c.icon} ${c.name}',
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                  );
-                                }).toList(),
-                                onChanged: (v) {
-                                  if (v != null) _setCategory(v);
-                                },
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: SizedBox(
-                              height: 42,
-                              child: DropdownButtonFormField<String>(
-                                key: ValueKey('sub_$_selectedSubCategory'),
-                                initialValue: _selectedSubCategory,
-                                isExpanded: true,
-                                dropdownColor: AppColors.surface2,
-                                decoration: const InputDecoration(
-                                  isDense: true,
-                                  contentPadding: EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 9,
-                                  ),
-                                ),
-                                items: selectedCat.subCategories.map((sub) {
-                                  return DropdownMenuItem<String>(
-                                    value: sub,
-                                    child: Text(
-                                      sub,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                  );
-                                }).toList(),
-                                onChanged: (v) {
-                                  if (v != null) _setSubCategory(v);
-                                },
-                              ),
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-
-                // 說明（放在類別下方）
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _RowLabel('說明'),
-                    Expanded(
-                      child: TextField(
-                        controller: _descriptionController,
-                        style: const TextStyle(
-                          color: AppColors.text,
-                          fontSize: 13,
-                        ),
-                        textInputAction: TextInputAction.newline,
-                        minLines: 2,
-                        maxLines: 3,
-                        decoration: const InputDecoration(
-                          hintText: '補充說明（可選）',
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-
-                // 棟別 + 快速棟別
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _RowLabel('棟別'),
-                    Expanded(
-                      child: Row(
+              ],
+              const SizedBox(height: 12),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          SizedBox(
-                            width: 132,
-                            height: 38,
+                          const _RowLabel('說明'),
+                          Expanded(
                             child: TextField(
-                              controller: _buildingController,
-                              focusNode: _buildingFocus,
+                              controller: _descriptionController,
                               style: const TextStyle(
                                 color: AppColors.text,
                                 fontSize: 13,
                               ),
-                              textInputAction: TextInputAction.next,
+                              textInputAction: TextInputAction.newline,
+                              minLines: 2,
+                              maxLines: 3,
                               decoration: const InputDecoration(
-                                hintText: 'A棟…',
+                                hintText: '補充說明（可選）',
                                 isDense: true,
                                 contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 10,
+                                  horizontal: 12,
                                   vertical: 10,
                                 ),
                               ),
-                              onChanged: (v) =>
-                                  setState(() => _building = v.trim()),
-                              onSubmitted: (_) => _commitBuildingInput(),
+                              onChanged: (_) => setState(() {}),
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          GestureDetector(
-                            onTap: _commitBuildingInput,
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const _RowLabel('棟別'),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 132,
+                                  height: 38,
+                                  child: TextField(
+                                    controller: _buildingController,
+                                    focusNode: _buildingFocus,
+                                    enabled: !widget.lockLocation,
+                                    style: const TextStyle(
+                                      color: AppColors.text,
+                                      fontSize: 13,
+                                    ),
+                                    textInputAction: TextInputAction.next,
+                                    decoration: const InputDecoration(
+                                      hintText: 'A棟…',
+                                      isDense: true,
+                                      contentPadding: EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 10,
+                                      ),
+                                    ),
+                                    onChanged: (v) =>
+                                        setState(() => _building = v.trim()),
+                                    onSubmitted: (_) => _commitBuildingInput(),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                GestureDetector(
+                                  onTap: widget.lockLocation
+                                      ? null
+                                      : _commitBuildingInput,
+                                  child: Container(
+                                    width: 30,
+                                    height: 30,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surface2,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: AppColors.border,
+                                        width: 1.3,
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      '+',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        color: AppColors.text2,
+                                        height: 1.0,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 28,
+                                    child: ListView.separated(
+                                      scrollDirection: Axis.horizontal,
+                                      itemCount: _buildingTags.length,
+                                      separatorBuilder: (_, _) =>
+                                          const SizedBox(width: 6),
+                                      itemBuilder: (_, i) {
+                                        final b = _buildingTags[i];
+                                        final isSelected = _building == b;
+                                        return GestureDetector(
+                                          onTap: widget.lockLocation
+                                              ? null
+                                              : () => _setBuilding(b),
+                                          onLongPress: widget.lockLocation
+                                              ? null
+                                              : () => _removeBuildingTag(b),
+                                          child: AnimatedContainer(
+                                            duration: const Duration(
+                                              milliseconds: 120,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 11,
+                                              vertical: 5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: isSelected
+                                                  ? AppColors.accent.withValues(
+                                                      alpha: 0.18,
+                                                    )
+                                                  : AppColors.surface2,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              border: Border.all(
+                                                color: isSelected
+                                                    ? AppColors.accent
+                                                          .withValues(
+                                                            alpha: 0.75,
+                                                          )
+                                                    : AppColors.border,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              b,
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: isSelected
+                                                    ? AppColors.accent
+                                                    : AppColors.text3,
+                                                fontFamily: 'JetBrains Mono',
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          const _RowLabel('樓層'),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 146,
+                                  child: _FloorStepper(
+                                    controller: _floorController,
+                                    enabled: !widget.lockLocation,
+                                    onUp: () => _adjustFloor(1),
+                                    onDown: () => _adjustFloor(-1),
+                                    onInputSubmitted: _commitFloorInput,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 32,
+                                    child: ListView.separated(
+                                      scrollDirection: Axis.horizontal,
+                                      itemCount: _floorQuickRaws.length + 1,
+                                      separatorBuilder: (_, _) =>
+                                          const SizedBox(width: 7),
+                                      itemBuilder: (_, i) {
+                                        if (i == _floorQuickRaws.length) {
+                                          return GestureDetector(
+                                            onTap: widget.lockLocation
+                                                ? null
+                                                : _addCustomQuickFloor,
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 14,
+                                                  ),
+                                              alignment: Alignment.center,
+                                              decoration: BoxDecoration(
+                                                color: AppColors.surface2,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                border: Border.all(
+                                                  color: AppColors.border,
+                                                ),
+                                              ),
+                                              child: const Text(
+                                                '+',
+                                                style: TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: AppColors.text2,
+                                                  height: 1.0,
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                        final raw = _floorQuickRaws[i];
+                                        final isSelected = _floor == raw;
+                                        return GestureDetector(
+                                          onTap: widget.lockLocation
+                                              ? null
+                                              : () => _setFloor(raw),
+                                          child: AnimatedContainer(
+                                            duration: const Duration(
+                                              milliseconds: 120,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 14,
+                                            ),
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              color: isSelected
+                                                  ? AppColors.accent.withValues(
+                                                      alpha: 0.18,
+                                                    )
+                                                  : AppColors.surface2,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              border: Border.all(
+                                                color: isSelected
+                                                    ? AppColors.accent
+                                                          .withValues(
+                                                            alpha: 0.7,
+                                                          )
+                                                    : AppColors.border,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              raw,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                fontFamily: 'JetBrains Mono',
+                                                color: isSelected
+                                                    ? AppColors.accent
+                                                    : AppColors.text2,
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const _RowLabel('SPACE'),
+                          Expanded(
                             child: Container(
-                              width: 30,
-                              height: 30,
-                              alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: AppColors.surface2,
-                                borderRadius: BorderRadius.circular(999),
+                                borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: AppColors.border,
-                                  width: 1.3,
+                                  color: AppColors.accent.withValues(
+                                    alpha: 0.55,
+                                  ),
+                                  width: 1.2,
                                 ),
-                              ),
-                              child: const Text(
-                                '+',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  color: AppColors.text2,
-                                  height: 1.0,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: SizedBox(
-                              height: 28,
-                              child: ListView.separated(
-                                scrollDirection: Axis.horizontal,
-                                itemCount: _buildingTags.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(width: 6),
-                                itemBuilder: (_, i) {
-                                  final b = _buildingTags[i];
-                                  final isSelected = _building == b;
-                                  return GestureDetector(
-                                    onTap: () => _setBuilding(b),
-                                    onLongPress: () => _removeBuildingTag(b),
-                                    child: AnimatedContainer(
-                                      duration: const Duration(
-                                        milliseconds: 120,
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 11,
-                                        vertical: 5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: isSelected
-                                            ? AppColors.accent.withValues(
-                                                alpha: 0.18,
-                                              )
-                                            : AppColors.surface2,
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                        border: Border.all(
-                                          color: isSelected
-                                              ? AppColors.accent.withValues(
-                                                  alpha: 0.75,
-                                                )
-                                              : AppColors.border,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        b,
-                                        style: TextStyle(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: isSelected
-                                              ? AppColors.accent
-                                              : AppColors.text3,
-                                          fontFamily: 'JetBrains Mono',
-                                        ),
-                                      ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppColors.accent.withValues(
+                                      alpha: 0.12,
                                     ),
-                                  );
-                                },
+                                    blurRadius: 14,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _spaceController,
+                                      focusNode: _spaceFocus,
+                                      enabled: !widget.lockLocation,
+                                      style: const TextStyle(
+                                        color: AppColors.text,
+                                        fontSize: 14,
+                                      ),
+                                      textInputAction: TextInputAction.done,
+                                      decoration: const InputDecoration(
+                                        hintText: '西側、入口…',
+                                        border: InputBorder.none,
+                                        enabledBorder: InputBorder.none,
+                                        focusedBorder: InputBorder.none,
+                                        filled: false,
+                                        contentPadding: EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 12,
+                                        ),
+                                      ),
+                                      onChanged: (_) => setState(() {}),
+                                      onSubmitted: (_) => _confirm(),
+                                    ),
+                                  ),
+                                  const Padding(
+                                    padding: EdgeInsets.only(right: 12),
+                                    child: Icon(
+                                      Icons.keyboard_return_rounded,
+                                      size: 16,
+                                      color: AppColors.text3,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-
-                // 樓層 + 快速樓層
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    const _RowLabel('樓層'),
-                    Expanded(
-                      child: Row(
+                      const SizedBox(height: 12),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          SizedBox(
-                            width: 146,
-                            child: _FloorStepper(
-                              controller: _floorController,
-                              onUp: () => _adjustFloor(1),
-                              onDown: () => _adjustFloor(-1),
-                              onInputSubmitted: _commitFloorInput,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
+                          const _RowLabel('歷史'),
                           Expanded(
-                            child: SizedBox(
-                              height: 32,
-                              child: ListView.separated(
-                                scrollDirection: Axis.horizontal,
-                                itemCount: _floorQuickRaws.length + 1,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(width: 7),
-                                itemBuilder: (_, i) {
-                                  if (i == _floorQuickRaws.length) {
-                                    return GestureDetector(
-                                      onTap: _addCustomQuickFloor,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                        ),
-                                        alignment: Alignment.center,
-                                        decoration: BoxDecoration(
-                                          color: AppColors.surface2,
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                          border: Border.all(
-                                            color: AppColors.border,
-                                          ),
-                                        ),
-                                        child: const Text(
-                                          '+',
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppColors.text2,
-                                            height: 1.0,
-                                          ),
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final pinCount = _pinnedSpaces.length;
+                                const gap = 8.0;
+                                final cellWidth =
+                                    (constraints.maxWidth - gap * 2) / 3;
+                                return Wrap(
+                                  spacing: gap,
+                                  runSpacing: gap,
+                                  children: [
+                                    for (int i = 0; i < pinCount; i++)
+                                      SizedBox(
+                                        width: cellWidth,
+                                        child: _PinnedSpaceChip(
+                                          value: _pinnedSpaces[i],
+                                          onTap: widget.lockLocation
+                                              ? null
+                                              : () {
+                                            final value = _pinnedSpaces[i]
+                                                .trim();
+                                            if (value.isNotEmpty) {
+                                              _appendSpace(value);
+                                            }
+                                          },
+                                          onLongPress: widget.lockLocation
+                                              ? null
+                                              : () =>
+                                              _editPinnedSpace(i),
                                         ),
                                       ),
-                                    );
-                                  }
-                                  final raw = _floorQuickRaws[i];
-                                  final isSelected = _floor == raw;
-                                  return GestureDetector(
-                                    onTap: () => _setFloor(raw),
-                                    child: AnimatedContainer(
-                                      duration: const Duration(
-                                        milliseconds: 120,
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                      ),
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: isSelected
-                                            ? AppColors.accent.withValues(
-                                                alpha: 0.18,
-                                              )
-                                            : AppColors.surface2,
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                        border: Border.all(
-                                          color: isSelected
-                                              ? AppColors.accent.withValues(
-                                                  alpha: 0.7,
-                                                )
-                                              : AppColors.border,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        raw,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          fontFamily: 'JetBrains Mono',
-                                          color: isSelected
-                                              ? AppColors.accent
-                                              : AppColors.text2,
-                                        ),
+                                    SizedBox(
+                                      width: cellWidth,
+                                      child: _AddPinnedChip(
+                                        onTap: widget.lockLocation
+                                            ? null
+                                            : _addPinnedSpace,
                                       ),
                                     ),
-                                  );
-                                },
-                              ),
+                                  ],
+                                );
+                              },
                             ),
                           ),
                         ],
                       ),
-                    ),
+                      if (!_isEditMode) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          '可先暫存，稍後再補標記',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: tokens.textSubtle,
+                            fontFamily: 'JetBrains Mono',
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              const _PanelDockLabel('操作'),
+              const SizedBox(height: 8),
+              if (_isEditMode &&
+                  (widget.onRetake != null || widget.onDelete != null)) ...[
+                Row(
+                  children: [
+                    if (widget.preferPrimaryOnLeft && widget.onDelete != null)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: widget.onDelete,
+                          icon: const Icon(Icons.delete_outline, size: 16),
+                          label: const Text(
+                            '刪除',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: tokens.danger,
+                            side: BorderSide(
+                              color: tokens.danger.withValues(alpha: 0.6),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (widget.onRetake != null && widget.onDelete != null)
+                      const SizedBox(width: 10),
+                    if (widget.preferPrimaryOnLeft && widget.onRetake != null)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: widget.onRetake,
+                          icon: const Icon(Icons.camera_alt, size: 16),
+                          label: const Text(
+                            '重拍',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: tokens.accent,
+                            side: BorderSide(
+                              color: tokens.accent.withValues(alpha: 0.6),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (!widget.preferPrimaryOnLeft && widget.onRetake != null)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: widget.onRetake,
+                          icon: const Icon(Icons.camera_alt, size: 16),
+                          label: const Text(
+                            '重拍',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: tokens.accent,
+                            side: BorderSide(
+                              color: tokens.accent.withValues(alpha: 0.6),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (!widget.preferPrimaryOnLeft &&
+                        widget.onRetake != null &&
+                        widget.onDelete != null)
+                      const SizedBox(width: 10),
+                    if (!widget.preferPrimaryOnLeft && widget.onDelete != null)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: widget.onDelete,
+                          icon: const Icon(Icons.delete_outline, size: 16),
+                          label: const Text(
+                            '刪除',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: tokens.danger,
+                            side: BorderSide(
+                              color: tokens.danger.withValues(alpha: 0.6),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 10),
-
-                // SPACE
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _RowLabel('SPACE'),
+              ],
+              Row(
+                children: [
+                  if (widget.preferPrimaryOnLeft)
                     Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.surface2,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: AppColors.accent.withValues(alpha: 0.55),
-                            width: 1.2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.accent.withValues(alpha: 0.12),
-                              blurRadius: 14,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _spaceController,
-                                focusNode: _spaceFocus,
-                                style: const TextStyle(
-                                  color: AppColors.text,
-                                  fontSize: 14,
-                                ),
-                                textInputAction: TextInputAction.done,
-                                decoration: const InputDecoration(
-                                  hintText: '西側、入口…',
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  filled: false,
-                                  contentPadding: EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 12,
-                                  ),
-                                ),
-                                onChanged: (_) => setState(() {}),
-                                onSubmitted: (_) => _confirm(),
-                              ),
-                            ),
-                            const Padding(
-                              padding: EdgeInsets.only(right: 12),
-                              child: Icon(
-                                Icons.keyboard_return_rounded,
-                                size: 16,
-                                color: AppColors.text3,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _RowLabel('歷史'),
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final pinCount = _pinnedSpaces.length;
-                          const gap = 8.0;
-                          final cellWidth =
-                              (constraints.maxWidth - gap * 2) / 3;
-                          return Wrap(
-                            spacing: gap,
-                            runSpacing: gap,
-                            children: [
-                              for (int i = 0; i < pinCount; i++)
-                                SizedBox(
-                                  width: cellWidth,
-                                  child: _PinnedSpaceChip(
-                                    value: _pinnedSpaces[i],
-                                    onTap: () {
-                                      final value = _pinnedSpaces[i].trim();
-                                      if (value.isNotEmpty) _appendSpace(value);
-                                    },
-                                    onLongPress: () => _editPinnedSpace(i),
-                                  ),
-                                ),
-                              SizedBox(
-                                width: cellWidth,
-                                child: _AddPinnedChip(onTap: _addPinnedSpace),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                if (!_isEditMode)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      '可先暫存未標記，稍後再回缺失列表補上',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.text3,
-                        fontFamily: 'JetBrains Mono',
-                      ),
-                    ),
-                  ),
-
-                // 第一列：確認 + edit 快速按鍵
-                Row(
-                  children: [
-                    Expanded(
+                      flex: 2,
                       child: ElevatedButton(
                         onPressed: _confirm,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.accent,
+                          backgroundColor: tokens.accent,
                           foregroundColor: Colors.black,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
@@ -1210,89 +1440,21 @@ class _LabelPanelState extends State<LabelPanel> {
                         ),
                       ),
                     ),
-                    if (_isEditMode && widget.onRetake != null) ...[
-                      const SizedBox(width: 10),
-                      OutlinedButton(
-                        onPressed: widget.onRetake,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.accent,
-                          side: BorderSide(
-                            color: AppColors.accent.withValues(alpha: 0.6),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 14,
-                            horizontal: 14,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: const Icon(Icons.camera_alt, size: 18),
-                      ),
-                    ],
-                    if (_isEditMode && widget.onDelete != null) ...[
-                      const SizedBox(width: 10),
-                      OutlinedButton(
-                        onPressed: widget.onDelete,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.red,
-                          side: BorderSide(
-                            color: AppColors.red.withValues(alpha: 0.6),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 14,
-                            horizontal: 14,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: const Icon(Icons.delete_outline, size: 18),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 10),
-
-                // 第二列：暫存（新照片）＋取消（兩種模式都可）
-                Row(
-                  children: [
-                    if (!_isEditMode) ...[
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: _skip,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.text2,
-                            side: const BorderSide(color: AppColors.border),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: const Text(
-                            '暫存',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
+                  if (widget.preferPrimaryOnLeft) const SizedBox(width: 10),
+                  if (!_isEditMode && widget.preferPrimaryOnLeft) ...[
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: widget.onCancel,
+                        onPressed: _skip,
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.text2,
-                          side: const BorderSide(color: AppColors.border),
+                          foregroundColor: tokens.textMuted,
+                          side: BorderSide(color: tokens.stroke),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                         child: const Text(
-                          '取消',
+                          '暫存',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
@@ -1300,10 +1462,77 @@ class _LabelPanelState extends State<LabelPanel> {
                         ),
                       ),
                     ),
+                    const SizedBox(width: 10),
                   ],
-                ),
-              ],
-            ),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: widget.onCancel,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: tokens.textMuted,
+                        side: BorderSide(color: tokens.stroke),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        '取消',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (!widget.preferPrimaryOnLeft) const SizedBox(width: 10),
+                  if (!_isEditMode && !widget.preferPrimaryOnLeft) ...[
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _skip,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: tokens.textMuted,
+                          side: BorderSide(color: tokens.stroke),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text(
+                          '暫存',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  if (!widget.preferPrimaryOnLeft)
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        onPressed: _confirm,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: tokens.accent,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: Text(
+                          _isEditMode ? '✓ 更新' : '✓ 確認',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
@@ -1316,6 +1545,27 @@ class _LabelPanelState extends State<LabelPanel> {
   }
 }
 
+class _PanelDockLabel extends StatelessWidget {
+  final String text;
+
+  const _PanelDockLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 11,
+        color: tokens.textSubtle,
+        fontFamily: 'JetBrains Mono',
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0.4,
+      ),
+    );
+  }
+}
+
 class _RowLabel extends StatelessWidget {
   final String text;
 
@@ -1323,13 +1573,14 @@ class _RowLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     return SizedBox(
       width: 56,
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11,
-          color: AppColors.text3,
+          color: tokens.textSubtle,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.7,
         ),
@@ -1340,8 +1591,8 @@ class _RowLabel extends StatelessWidget {
 
 class _PinnedSpaceChip extends StatelessWidget {
   final String value;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   const _PinnedSpaceChip({
     required this.value,
@@ -1351,6 +1602,7 @@ class _PinnedSpaceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     final text = value.isEmpty ? '長按編輯' : value;
     return GestureDetector(
       onTap: onTap,
@@ -1359,9 +1611,9 @@ class _PinnedSpaceChip extends StatelessWidget {
         height: 30,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: AppColors.accent.withValues(alpha: 0.12),
+          color: tokens.tableCellActive,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: AppColors.accent.withValues(alpha: 0.42)),
+          border: Border.all(color: tokens.accent.withValues(alpha: 0.42)),
         ),
         child: Center(
           child: Text(
@@ -1370,7 +1622,7 @@ class _PinnedSpaceChip extends StatelessWidget {
             style: TextStyle(
               fontSize: 10.5,
               fontFamily: 'JetBrains Mono',
-              color: value.isEmpty ? AppColors.text3 : AppColors.accent,
+              color: value.isEmpty ? tokens.textSubtle : tokens.accent,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1381,28 +1633,29 @@ class _PinnedSpaceChip extends StatelessWidget {
 }
 
 class _AddPinnedChip extends StatelessWidget {
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _AddPinnedChip({required this.onTap});
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         height: 30,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: AppColors.surface2,
+          color: tokens.panelRaised,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: tokens.stroke),
         ),
-        child: const Text(
+        child: Text(
           '+',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w700,
-            color: AppColors.text2,
+            color: tokens.textMuted,
             height: 1.0,
           ),
         ),
@@ -1415,12 +1668,14 @@ class _AddPinnedChip extends StatelessWidget {
 
 class _FloorStepper extends StatelessWidget {
   final TextEditingController controller;
+  final bool enabled;
   final VoidCallback onUp;
   final VoidCallback onDown;
   final ValueChanged<String> onInputSubmitted;
 
   const _FloorStepper({
     required this.controller,
+    this.enabled = true,
     required this.onUp,
     required this.onDown,
     required this.onInputSubmitted,
@@ -1428,17 +1683,18 @@ class _FloorStepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     return Container(
       height: 40,
       decoration: BoxDecoration(
-        color: AppColors.surface2,
+        color: tokens.panelRaised,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: tokens.stroke),
       ),
       child: Row(
         children: [
-          _StepBtn(symbol: '−', onTap: onDown),
-          Container(width: 1, height: 22, color: AppColors.border),
+          _StepBtn(symbol: '−', onTap: enabled ? onDown : null),
+          Container(width: 1, height: 22, color: tokens.stroke),
           Expanded(
             child: Center(
               child: Row(
@@ -1448,6 +1704,7 @@ class _FloorStepper extends StatelessWidget {
                     width: 34,
                     child: TextField(
                       controller: controller,
+                      enabled: enabled,
                       textAlign: TextAlign.right,
                       maxLength: 3,
                       maxLengthEnforcement: MaxLengthEnforcement.enforced,
@@ -1456,8 +1713,8 @@ class _FloorStepper extends StatelessWidget {
                           RegExp(r'[0-9bBrRfF]'),
                         ),
                       ],
-                      style: const TextStyle(
-                        color: AppColors.accent,
+                      style: TextStyle(
+                        color: tokens.accent,
                         fontFamily: 'JetBrains Mono',
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -1478,10 +1735,10 @@ class _FloorStepper extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  const Text(
+                  Text(
                     'F',
                     style: TextStyle(
-                      color: AppColors.text3,
+                      color: tokens.textSubtle,
                       fontFamily: 'JetBrains Mono',
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
@@ -1491,8 +1748,8 @@ class _FloorStepper extends StatelessWidget {
               ),
             ),
           ),
-          Container(width: 1, height: 22, color: AppColors.border),
-          _StepBtn(symbol: '+', onTap: onUp),
+          Container(width: 1, height: 22, color: tokens.stroke),
+          _StepBtn(symbol: '+', onTap: enabled ? onUp : null),
         ],
       ),
     );
@@ -1501,24 +1758,28 @@ class _FloorStepper extends StatelessWidget {
 
 class _StepBtn extends StatelessWidget {
   final String symbol;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   const _StepBtn({required this.symbol, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        width: 36,
-        height: 38,
-        alignment: Alignment.center,
-        child: Text(
-          symbol,
-          style: const TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w300,
-            color: AppColors.text2,
-            height: 1.0,
+      child: Opacity(
+        opacity: onTap != null ? 1 : 0.35,
+        child: Container(
+          width: 36,
+          height: 38,
+          alignment: Alignment.center,
+          child: Text(
+            symbol,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w300,
+              color: tokens.textMuted,
+              height: 1.0,
+            ),
           ),
         ),
       ),

@@ -3,7 +3,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import '../core/constants/colors.dart';
+import '../core/theme/app_theme.dart';
 import '../core/utils/file_naming.dart';
 
 class FloorPanel extends StatelessWidget {
@@ -16,12 +16,14 @@ class FloorPanel extends StatelessWidget {
   final String? nextLabel;
   final VoidCallback onShoot;
   final VoidCallback? onGallery;
+  final VoidCallback? onRecordDefect;
   final VoidCallback onDone;
   final VoidCallback onClose;
   final void Function(int index)? onPhotoLongPress;
   final Set<String> pendingPaths;
   final Set<String> failedPaths;
   final Map<String, double> uploadingProgressByPath;
+  final bool preferPrimaryOnLeft;
 
   const FloorPanel({
     super.key,
@@ -34,16 +36,19 @@ class FloorPanel extends StatelessWidget {
     this.nextLabel,
     required this.onShoot,
     this.onGallery,
+    this.onRecordDefect,
     required this.onDone,
     required this.onClose,
     this.onPhotoLongPress,
     this.pendingPaths = const {},
     this.failedPaths = const {},
     this.uploadingProgressByPath = const {},
+    this.preferPrimaryOnLeft = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     final displayFloor = floorDisplay(floor);
     final photoCount = photoPaths.length;
     final canDone = photoCount > 0;
@@ -53,233 +58,422 @@ class FloorPanel extends StatelessWidget {
         : '多 / 樓梯 / $stairName / $displayFloor.JPG';
 
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(top: BorderSide(color: AppColors.accent, width: 1.5)),
+      decoration: BoxDecoration(
+        color: tokens.panel,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        border: Border(top: BorderSide(color: tokens.accent, width: 1.2)),
       ),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Handle bar
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.accent.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.62,
           ),
-          const SizedBox(height: 14),
-
-          // Header row: title + count + close
-          Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: tokens.stroke,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const _PanelDockLabel('功能'),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  if (preferPrimaryOnLeft)
+                    GestureDetector(
+                      onTap: onClose,
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: tokens.panelRaised,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          Icons.close,
+                          size: 16,
+                          color: tokens.textMuted,
+                        ),
+                      ),
+                    ),
+                  if (preferPrimaryOnLeft) const SizedBox(width: 8),
+                  if (photoCount > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 3,
+                      ),
+                      margin: const EdgeInsets.only(right: 8),
+                      decoration: BoxDecoration(
+                        color: tokens.tableCellActive,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: tokens.accent),
+                      ),
+                      child: Text(
+                        '$photoCount 張',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontFamily: 'JetBrains Mono',
+                          color: tokens.accent,
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$stairName · $displayFloor',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            color: tokens.text,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '檔案：$filePath',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontFamily: 'JetBrains Mono',
+                            color: tokens.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!preferPrimaryOnLeft) const SizedBox(width: 8),
+                  if (!preferPrimaryOnLeft)
+                    GestureDetector(
+                      onTap: onClose,
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: tokens.panelRaised,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          Icons.close,
+                          size: 16,
+                          color: tokens.textMuted,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              if (onPrevious != null || onNext != null) ...[
+                const SizedBox(height: 10),
+                Row(
                   children: [
-                    Text(
-                      '$stairName · $displayFloor',
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.accent,
+                    if (preferPrimaryOnLeft)
+                      Expanded(
+                        child: _NavButton(
+                          icon: Icons.chevron_right,
+                          label: nextLabel ?? '下一格',
+                          iconTrailing: true,
+                          onTap: onNext,
+                        ),
+                      )
+                    else
+                      Expanded(
+                        child: _NavButton(
+                          icon: Icons.chevron_left,
+                          label: previousLabel ?? '上一格',
+                          onTap: onPrevious,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    // 路徑預覽
-                    Text(
-                      '📁 $filePath',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontFamily: 'JetBrains Mono',
-                        color: AppColors.green,
+                    const SizedBox(width: 8),
+                    if (preferPrimaryOnLeft)
+                      Expanded(
+                        child: _NavButton(
+                          icon: Icons.chevron_left,
+                          label: previousLabel ?? '上一格',
+                          onTap: onPrevious,
+                        ),
+                      )
+                    else
+                      Expanded(
+                        child: _NavButton(
+                          icon: Icons.chevron_right,
+                          label: nextLabel ?? '下一格',
+                          iconTrailing: true,
+                          onTap: onNext,
+                        ),
                       ),
-                    ),
                   ],
                 ),
-              ),
-              // Photo count badge
-              if (photoCount > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 3,
-                  ),
-                  margin: const EdgeInsets.only(right: 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.accent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: AppColors.accent.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Text(
-                    '$photoCount 張',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontFamily: 'JetBrains Mono',
-                      color: AppColors.accent,
-                    ),
-                  ),
-                ),
-              // Close button
-              GestureDetector(
-                onTap: onClose,
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: AppColors.surface2,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    Icons.close,
-                    size: 16,
-                    color: AppColors.text2,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (onPrevious != null || onNext != null) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _NavButton(
-                    icon: Icons.chevron_left,
-                    label: previousLabel ?? '上一格',
-                    onTap: onPrevious,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _NavButton(
-                    icon: Icons.chevron_right,
-                    label: nextLabel ?? '下一格',
-                    iconTrailing: true,
-                    onTap: onNext,
-                  ),
-                ),
               ],
-            ),
-          ],
-          const SizedBox(height: 12),
-
-          // Thumbnail strip
-          if (photoPaths.isNotEmpty)
-            SizedBox(
-              height: 56,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: photoPaths.length,
-                padding: EdgeInsets.zero,
-                itemBuilder: (ctx, i) => _Thumb(
-                  path: photoPaths[i],
-                  number: i + 1,
-                  onLongPress: onPhotoLongPress != null
-                      ? () => onPhotoLongPress!(i)
-                      : null,
-                  isPending: pendingPaths.contains(photoPaths[i]),
-                  isFailed: failedPaths.contains(photoPaths[i]),
-                  uploadProgress: uploadingProgressByPath[photoPaths[i]],
-                ),
-              ),
-            ),
-          if (photoPaths.isNotEmpty) const SizedBox(height: 12),
-
-          if (!canDone)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text(
-                '至少拍 1 張才能完成',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: AppColors.text3,
-                  fontFamily: 'JetBrains Mono',
-                ),
-              ),
-            ),
-
-          // Action buttons — primary shoot first, then gallery/done
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: onShoot,
-              icon: const Icon(Icons.camera_alt, size: 16),
-              label: const Text(
-                '拍攝',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.accent,
-                foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(vertical: 15),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
+              const SizedBox(height: 12),
               Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (photoPaths.isNotEmpty)
+                        SizedBox(
+                          height: 56,
+                          child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: photoPaths.length,
+                            padding: EdgeInsets.zero,
+                            itemBuilder: (ctx, i) => _Thumb(
+                              path: photoPaths[i],
+                              number: i + 1,
+                              onLongPress: onPhotoLongPress != null
+                                  ? () => onPhotoLongPress!(i)
+                                  : null,
+                              isPending: pendingPaths.contains(photoPaths[i]),
+                              isFailed: failedPaths.contains(photoPaths[i]),
+                              uploadProgress:
+                                  uploadingProgressByPath[photoPaths[i]],
+                            ),
+                          ),
+                        ),
+                      if (photoPaths.isNotEmpty) const SizedBox(height: 12),
+                      if (!canDone)
+                        Text(
+                          '至少拍 1 張才能完成',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: tokens.textSubtle,
+                            fontFamily: 'JetBrains Mono',
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const _PanelDockLabel('操作'),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: onGallery,
-                  icon: const Icon(Icons.photo_library_outlined, size: 16),
+                  onPressed: onShoot,
+                  icon: const Icon(Icons.camera_alt, size: 16),
                   label: const Text(
-                    '從相簿',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+                    '拍攝',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.surface2,
-                    foregroundColor: AppColors.accent,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    backgroundColor: tokens.accent,
+                    foregroundColor: tokens.onAccent,
+                    padding: const EdgeInsets.symmetric(vertical: 15),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    elevation: 0,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: canDone ? onDone : null,
-                  icon: const Icon(Icons.check_circle_outline, size: 16),
-                  label: const Text(
-                    '完成 ✓',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.green,
-                    side: BorderSide(
-                      color: canDone ? AppColors.green : AppColors.border,
-                      width: 1.5,
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  if (preferPrimaryOnLeft)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: canDone ? onDone : null,
+                        icon: const Icon(Icons.check_circle_outline, size: 16),
+                        label: const Text(
+                          '完成 ✓',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: tokens.success,
+                          side: BorderSide(
+                            color: canDone ? tokens.success : tokens.stroke,
+                            width: 1.5,
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: onGallery,
+                        icon: const Icon(
+                          Icons.photo_library_outlined,
+                          size: 16,
+                        ),
+                        label: const Text(
+                          '從相簿',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: tokens.actionSecondary,
+                          foregroundColor: tokens.accent,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          elevation: 0,
+                        ),
+                      ),
                     ),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                  const SizedBox(width: 8),
+                  if (preferPrimaryOnLeft)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: onRecordDefect,
+                        icon: const Icon(
+                          Icons.report_problem_outlined,
+                          size: 16,
+                        ),
+                        label: const Text(
+                          '記缺失',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: tokens.danger,
+                          side: BorderSide(
+                            color: onRecordDefect != null
+                                ? tokens.danger
+                                : tokens.stroke,
+                            width: 1.5,
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: onRecordDefect,
+                        icon: const Icon(
+                          Icons.report_problem_outlined,
+                          size: 16,
+                        ),
+                        label: const Text(
+                          '記缺失',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: tokens.danger,
+                          side: BorderSide(
+                            color: onRecordDefect != null
+                                ? tokens.danger
+                                : tokens.stroke,
+                            width: 1.5,
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                  const SizedBox(width: 8),
+                  if (preferPrimaryOnLeft)
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: onGallery,
+                        icon: const Icon(
+                          Icons.photo_library_outlined,
+                          size: 16,
+                        ),
+                        label: const Text(
+                          '從相簿',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: tokens.actionSecondary,
+                          foregroundColor: tokens.accent,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          elevation: 0,
+                        ),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: canDone ? onDone : null,
+                        icon: const Icon(Icons.check_circle_outline, size: 16),
+                        label: const Text(
+                          '完成 ✓',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: tokens.success,
+                          side: BorderSide(
+                            color: canDone ? tokens.success : tokens.stroke,
+                            width: 1.5,
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
     ).animate().slideY(
       begin: 1,
       end: 0,
       duration: 300.ms,
       curve: const Cubic(0.25, 0.8, 0.25, 1),
+    );
+  }
+}
+
+class _PanelDockLabel extends StatelessWidget {
+  final String text;
+
+  const _PanelDockLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 11,
+        color: tokens.textSubtle,
+        fontFamily: 'JetBrains Mono',
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0.4,
+      ),
     );
   }
 }
@@ -299,14 +493,15 @@ class _NavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     return OutlinedButton(
       onPressed: onTap,
       style: OutlinedButton.styleFrom(
-        foregroundColor: onTap != null ? AppColors.text2 : AppColors.text3,
+        foregroundColor: onTap != null ? tokens.textMuted : tokens.textSubtle,
         side: BorderSide(
           color: onTap != null
-              ? AppColors.border
-              : AppColors.border.withValues(alpha: 0.5),
+              ? tokens.stroke
+              : tokens.stroke.withValues(alpha: 0.5),
         ),
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -357,6 +552,7 @@ class _Thumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     return GestureDetector(
       onLongPress: onLongPress,
       child: Container(
@@ -365,8 +561,8 @@ class _Thumb extends StatelessWidget {
         margin: const EdgeInsets.only(right: 7),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.border),
-          color: AppColors.surface2,
+          border: Border.all(color: tokens.stroke),
+          color: tokens.panelRaised,
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(7),
@@ -375,7 +571,7 @@ class _Thumb extends StatelessWidget {
             children: [
               File(path).existsSync()
                   ? Image.file(File(path), fit: BoxFit.cover)
-                  : const Icon(Icons.image, color: AppColors.text3, size: 20),
+                  : Icon(Icons.image, color: tokens.textSubtle, size: 20),
               Positioned(
                 bottom: 2,
                 right: 3,
@@ -393,7 +589,7 @@ class _Thumb extends StatelessWidget {
                 const Positioned(
                   left: 2,
                   bottom: 2,
-                  child: _StatusBadge(label: '失敗', color: AppColors.red),
+                  child: _StatusBadge(label: '失敗', color: Color(0xFFB44432)),
                 )
               else if (uploadProgress != null)
                 Positioned(
@@ -402,14 +598,14 @@ class _Thumb extends StatelessWidget {
                   child: _StatusBadge(
                     label:
                         '${(uploadProgress! * 100).clamp(0, 100).toStringAsFixed(0)}%',
-                    color: AppColors.accent,
+                    color: tokens.accent,
                   ),
                 )
               else if (isPending)
-                const Positioned(
+                Positioned(
                   left: 2,
                   bottom: 2,
-                  child: _StatusBadge(label: '待傳', color: AppColors.text2),
+                  child: _StatusBadge(label: '待傳', color: tokens.textMuted),
                 ),
             ],
           ),

@@ -1,6 +1,6 @@
 // Phase 1 — Mode badge widget
 import 'package:flutter/material.dart';
-import '../core/constants/colors.dart';
+import '../core/theme/app_theme.dart';
 import '../models/case_model.dart';
 
 class ModeBadge extends StatelessWidget {
@@ -11,9 +11,10 @@ class ModeBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     final isPublic = mode == CaseMode.public;
     final label = isPublic ? '公共安全' : '簡易';
-    final color = isPublic ? AppColors.purple : AppColors.blue;
+    final color = isPublic ? tokens.warning : tokens.info;
 
     return Container(
       padding: EdgeInsets.symmetric(

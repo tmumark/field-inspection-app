@@ -165,6 +165,11 @@ class StairsNotifier extends StateNotifier<List<Stair>> {
     _persist();
   }
 
+  void replaceAll(List<Stair> stairs) {
+    state = [...stairs];
+    _persist();
+  }
+
   int get totalFloors => state.fold(0, (sum, s) => sum + s.totalFloors);
   int get doneFloors => state.fold(0, (sum, s) => sum + s.doneCount);
   double get progress => totalFloors == 0 ? 0 : doneFloors / totalFloors;
@@ -429,6 +434,11 @@ final selectedStairProvider = StateProvider.family<String?, String>(
   (ref, caseId) => null,
 );
 
+/// 臨時切換到樓梯拍攝時，希望直接打開的樓層（display format，例如 "2F"）
+final pendingStairFloorProvider = StateProvider.family<String?, String>(
+  (ref, caseId) => null,
+);
+
 /// 樓梯目前切換中的棟別（空字串 = 不分棟）
 final currentStairBuildingProvider =
     StateNotifierProvider.family<CurrentStairBuildingNotifier, String, String>(
@@ -498,6 +508,18 @@ class StairBuildingTabsNotifier extends StateNotifier<List<String>> {
     if (value.isEmpty) return;
     _skipHydrate = true;
     state = state.where((b) => b != value).toList();
+    _persist();
+  }
+
+  void setBuildings(List<String> buildings) {
+    _skipHydrate = true;
+    final next = <String>[];
+    for (final raw in buildings) {
+      final value = raw.trim();
+      if (value.isEmpty || value == '不分棟' || next.contains(value)) continue;
+      next.add(value);
+    }
+    state = next;
     _persist();
   }
 

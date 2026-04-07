@@ -14,7 +14,9 @@ import '../screens/case/ar/ar_shoot_screen.dart';
 import '../screens/case/stair/stair_setup_screen.dart';
 import '../screens/case/stair/stair_check_screen.dart';
 import '../screens/case/defect/defect_list_screen.dart';
+import '../screens/case/defect/location_matrix_screen.dart';
 import '../screens/case/defect/defect_shoot_screen.dart';
+import '../screens/case/report/inspection_report_screen.dart';
 import '../screens/case/export/export_screen.dart';
 import '../providers/defect_provider.dart';
 
@@ -94,6 +96,11 @@ final GoRouter appRouter = GoRouter(
               DefectListScreen(caseId: state.pathParameters['caseId']!),
         ),
         GoRoute(
+          path: 'location-matrix',
+          builder: (context, state) =>
+              LocationMatrixScreen(caseId: state.pathParameters['caseId']!),
+        ),
+        GoRoute(
           path: 'defect/shoot',
           redirect: (context, state) {
             try {
@@ -105,7 +112,11 @@ final GoRouter appRouter = GoRouter(
                   container.read(pendingEditFilenameProvider) != null;
               final hasPendingContext =
                   container.read(pendingDefectCategoryProvider) != null;
-              if (hasPendingEdit || hasPendingContext) return null;
+              final hasPendingLocation =
+                  container.read(pendingDefectLocationProvider) != null;
+              if (hasPendingEdit || hasPendingContext || hasPendingLocation) {
+                return null;
+              }
             } catch (_) {
               // fall through to list redirect
             }
@@ -113,6 +124,11 @@ final GoRouter appRouter = GoRouter(
           },
           builder: (context, state) =>
               DefectShootScreen(caseId: state.pathParameters['caseId']!),
+        ),
+        GoRoute(
+          path: 'report',
+          builder: (context, state) =>
+              InspectionReportScreen(caseId: state.pathParameters['caseId']!),
         ),
         // 上傳 / 繳交
         GoRoute(

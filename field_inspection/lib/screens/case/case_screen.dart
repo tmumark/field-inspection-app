@@ -1,15 +1,18 @@
-// Phase 1 — Case Screen (4-tile overview)
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/constants/colors.dart';
+import '../../core/theme/app_theme.dart';
 import '../../models/case_model.dart';
+import '../../models/defect_photo.dart';
 import '../../providers/ar_provider.dart';
 import '../../providers/case_provider.dart';
 import '../../providers/defect_provider.dart';
 import '../../providers/shenb_provider.dart';
 import '../../providers/stair_provider.dart';
 import '../../providers/upload_provider.dart';
+import '../../widgets/app_theme_toggle_button.dart';
+import '../../widgets/ledger_section.dart';
+import '../../widgets/metric_tile.dart';
 import '../../widgets/mode_badge.dart';
 import '../../widgets/progress_bar.dart';
 
@@ -21,33 +24,38 @@ class CaseScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final casesAsync = ref.watch(casesProvider);
+    final tokens = context.appTheme;
 
     return casesAsync.when(
-      loading: () => const Scaffold(
-        backgroundColor: AppColors.bg,
-        body: Center(child: CircularProgressIndicator(color: AppColors.accent)),
+      loading: () => Scaffold(
+        backgroundColor: tokens.canvas,
+        body: Center(child: CircularProgressIndicator(color: tokens.accent)),
       ),
       error: (e, _) => Scaffold(
-        backgroundColor: AppColors.bg,
+        backgroundColor: tokens.canvas,
+        appBar: AppBar(actions: const [AppThemeToggleButton()]),
         body: Center(
-          child: Text('$e', style: const TextStyle(color: AppColors.red)),
+          child: Text(
+            '$e',
+            style: TextStyle(color: tokens.danger, fontWeight: FontWeight.w800),
+          ),
         ),
       ),
       data: (cases) {
         final caseModel = cases.where((c) => c.id == caseId).firstOrNull;
         if (caseModel == null) {
           return Scaffold(
-            backgroundColor: AppColors.bg,
+            backgroundColor: tokens.canvas,
             appBar: AppBar(
               leading: BackButton(onPressed: () => context.go('/home')),
+              actions: const [AppThemeToggleButton()],
             ),
-            body: const Center(
-              child: Text('案件不存在', style: TextStyle(color: AppColors.text2)),
+            body: Center(
+              child: Text('案件不存在', style: TextStyle(color: tokens.textMuted)),
             ),
           );
         }
 
-        // Init slots after build completes (must not modify provider during build)
         WidgetsBinding.instance.addPostFrameCallback((_) {
           ref
               .read(shenbSlotsProvider(caseId).notifier)
@@ -68,6 +76,7 @@ class _CaseContent extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.appTheme;
     final shenbSlots = ref.watch(shenbSlotsProvider(caseId));
     final shenbDone = shenbSlots.where((s) => s.done).length;
     final shenbTotal = shenbSlots.length;
@@ -83,7 +92,7 @@ class _CaseContent extends ConsumerWidget {
     final failedUploads = ref.watch(failedUploadsForCaseProvider(caseId));
 
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: tokens.canvas,
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new),
@@ -94,349 +103,222 @@ class _CaseContent extends ConsumerWidget {
           children: [
             Text(
               caseModel.name,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w900,
-                color: AppColors.text,
-              ),
               overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
             ),
             if (caseModel.caseNumber != null)
               Text(
                 caseModel.caseNumber!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
-                  color: AppColors.accent,
+                  color: tokens.accent,
                   fontFamily: 'JetBrains Mono',
+                  fontWeight: FontWeight.w700,
                 ),
               ),
           ],
         ),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.only(right: 2),
             child: ModeBadge(mode: caseModel.mode),
           ),
+          const AppThemeToggleButton(),
         ],
       ),
-      body: Stack(
-        children: [
-          const _CaseAtmosphereBackground(),
-          SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _CaseInfoCard(caseModel: caseModel),
-                const SizedBox(height: 12),
-                if (pendingUploads > 0 || failedUploads > 0) ...[
-                  _UploadStatusCard(
-                    pending: pendingUploads,
-                    failed: failedUploads,
-                    onRetry: failedUploads == 0
-                        ? null
-                        : () =>
-                              ref.read(uploadQueueProvider).retryFailed(caseId),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                const Text(
-                  '拍攝類別',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.text3,
-                    fontFamily: 'JetBrains Mono',
-                    letterSpacing: 0.1,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                GridView.count(
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                  childAspectRatio: 1.06,
-                  children: [
-                    _CategoryTile(
-                      icon: '📋',
-                      name: '申報',
-                      done: shenbDone,
-                      total: shenbTotal,
-                      subtitle: '依序拍攝項目',
-                      color: AppColors.green,
-                      onTap: () => context.go('/case/$caseId/shenb'),
-                    ),
-                    _CategoryTile(
-                      icon: '🚪',
-                      name: 'AR',
-                      done: arDone,
-                      total: 4,
-                      subtitle: '固定 4 張',
-                      color: AppColors.purple,
-                      onTap: () => context.go('/case/$caseId/ar'),
-                    ),
-                    _CategoryTile(
-                      icon: '🪜',
-                      name: '樓梯',
-                      done: stairDone,
-                      total: stairTotal,
-                      subtitle: 'inline 面板拍攝',
-                      color: AppColors.accent,
-                      onTap: () => context.go('/case/$caseId/stair-setup'),
-                    ),
-                    _CategoryTile(
-                      icon: '⚠️',
-                      name: '缺失',
-                      done: defectUploaded,
-                      total: defectTotal,
-                      subtitle: '已拍 $defectTotal 張',
-                      color: AppColors.red,
-                      emptyLabel: '尚未拍攝',
-                      onTap: () => context.go('/case/$caseId/defect'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _NotesEditorRow(caseModel: caseModel),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => context.go('/case/$caseId/export'),
-                    icon: const Icon(Icons.upload_outlined),
-                    label: const Text(
-                      '上傳 / 繳交',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.accent,
-                      side: const BorderSide(color: AppColors.accent),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CaseInfoCard extends StatelessWidget {
-  final CaseModel caseModel;
-  const _CaseInfoCard({required this.caseModel});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (caseModel.address != null)
-            _InfoRow(Icons.location_on_outlined, caseModel.address!),
-          if (caseModel.inspectionDate != null)
-            _InfoRow(Icons.calendar_today_outlined, caseModel.inspectionDate!),
-          if (caseModel.contactPerson != null)
-            _InfoRow(
-              Icons.person_outline,
-              '${caseModel.contactPerson} ${caseModel.contactPhone ?? ''}',
-            ),
-          if (caseModel.address == null &&
-              caseModel.inspectionDate == null &&
-              caseModel.contactPerson == null)
-            const Text(
-              '尚無詳細資訊',
-              style: TextStyle(color: AppColors.text3, fontSize: 13),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NotesEditorRow extends ConsumerWidget {
-  final CaseModel caseModel;
-
-  const _NotesEditorRow({required this.caseModel});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final note = caseModel.notes?.trim() ?? '';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.notes_outlined, size: 14, color: AppColors.text3),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              note.isEmpty ? '尚未填寫備註' : note,
-              style: TextStyle(
-                fontSize: 13,
-                color: note.isEmpty ? AppColors.text3 : AppColors.text2,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          OutlinedButton(
-            onPressed: () => context.push('/case/${caseModel.id}/notes'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.accent,
-              side: BorderSide(color: AppColors.accent.withValues(alpha: 0.5)),
-              minimumSize: const Size(0, 28),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            child: const Text(
-              '備註',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class CaseNotesScreen extends ConsumerStatefulWidget {
-  final String caseId;
-
-  const CaseNotesScreen({super.key, required this.caseId});
-
-  @override
-  ConsumerState<CaseNotesScreen> createState() => _CaseNotesScreenState();
-}
-
-class _CaseNotesScreenState extends ConsumerState<CaseNotesScreen> {
-  final _controller = TextEditingController();
-  bool _initialized = false;
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cases = ref.watch(casesProvider).valueOrNull ?? const <CaseModel>[];
-    final current = cases.cast<CaseModel?>().firstWhere(
-      (c) => c?.id == widget.caseId,
-      orElse: () => null,
-    );
-    if (current == null) {
-      return Scaffold(
-        backgroundColor: AppColors.bg,
-        appBar: AppBar(
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new),
-            onPressed: () => context.pop(),
-          ),
-          title: const Text('備註'),
-        ),
-        body: const Center(
-          child: Text('案件不存在', style: TextStyle(color: AppColors.text2)),
-        ),
-      );
-    }
-
-    if (!_initialized) {
-      _initialized = true;
-      _controller.text = current.notes ?? '';
-    }
-
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text(
-          '備註事項',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-        ),
-        actions: [
-          TextButton(
-            onPressed: _saving ? null : () => _save(context, current),
-            child: Text(
-              _saving ? '儲存中…' : '儲存',
-              style: TextStyle(
-                color: _saving ? AppColors.text3 : AppColors.accent,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              current.name,
-              style: const TextStyle(
-                fontSize: 14,
-                color: AppColors.text2,
-                fontWeight: FontWeight.w700,
+            LedgerSection(
+              title: '現場摘要',
+              subtitle: '',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: MetricTile(
+                          label: '缺失紀錄',
+                          value: '$defectTotal',
+                          icon: Icons.warning_amber_rounded,
+                          accent: tokens.danger,
+                          compact: true,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: MetricTile(
+                          label: '位置巡檢',
+                          value: '$stairDone/$stairTotal',
+                          icon: Icons.grid_view_rounded,
+                          accent: tokens.accent,
+                          compact: true,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: MetricTile(
+                          label: '待同步',
+                          value: '$pendingUploads',
+                          icon: Icons.cloud_upload_outlined,
+                          accent: failedUploads > 0
+                              ? tokens.danger
+                              : tokens.info,
+                          compact: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  _CaseInfoGrid(caseModel: caseModel),
+                  if (pendingUploads > 0 || failedUploads > 0) ...[
+                    const SizedBox(height: 10),
+                    _UploadStatusCard(
+                      pending: pendingUploads,
+                      failed: failedUploads,
+                      onRetry: failedUploads == 0
+                          ? null
+                          : () => ref
+                                .read(uploadQueueProvider)
+                                .retryFailed(caseId),
+                    ),
+                  ],
+                ],
               ),
             ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: TextField(
-                controller: _controller,
-                autofocus: true,
-                maxLines: null,
-                expands: true,
-                textAlignVertical: TextAlignVertical.top,
-                style: const TextStyle(
-                  color: AppColors.text,
-                  fontSize: 15,
+            const SizedBox(height: 14),
+            LedgerSection(
+              title: '現場作業',
+              subtitle: '',
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _PrimaryFlowCard(
+                          icon: Icons.assignment_outlined,
+                          title: '申報',
+                          color: tokens.info,
+                          progress: shenbTotal == 0
+                              ? null
+                              : (shenbDone / shenbTotal),
+                          progressLabel: shenbTotal == 0
+                              ? '0 / 0'
+                              : '$shenbDone / $shenbTotal',
+                          onTap: () => context.go('/case/$caseId/shenb'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _PrimaryFlowCard(
+                          icon: Icons.door_front_door_outlined,
+                          title: 'AR',
+                          color: tokens.accent,
+                          progress: arSlots.isEmpty
+                              ? null
+                              : (arDone / arSlots.length),
+                          progressLabel: arSlots.isEmpty
+                              ? '0 / 0'
+                              : '$arDone / ${arSlots.length}',
+                          onTap: () => context.go('/case/$caseId/ar'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _PrimaryFlowCard(
+                          icon: Icons.stairs_outlined,
+                          title: '樓梯 / 結構',
+                          color: tokens.accent,
+                          progress: stairTotal == 0
+                              ? null
+                              : (stairDone / stairTotal),
+                          progressLabel: stairTotal == 0
+                              ? '0 / 0'
+                              : '$stairDone / $stairTotal',
+                          onTap: () => context.go('/case/$caseId/stair-setup'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _PrimaryFlowCard(
+                          icon: Icons.warning_amber_rounded,
+                          title: '缺失登記',
+                          color: tokens.danger,
+                          progress: defectTotal == 0
+                              ? null
+                              : (defectUploaded / defectTotal),
+                          progressLabel: defectTotal == 0
+                              ? '0 / 0'
+                              : '$defectUploaded / $defectTotal',
+                          onTap: () => context.go('/case/$caseId/defect'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            LedgerSection(
+              title: '管理與查看',
+              subtitle: '',
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ToolButton(
+                          icon: Icons.analytics_outlined,
+                          label: '現況報表',
+                          meta: '總紀錄 ${defectTotal + stairDone}',
+                          onTap: () => context.go('/case/$caseId/report'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _ToolButton(
+                          icon: Icons.upload_outlined,
+                          label: '上傳 / 繳交',
+                          meta: failedUploads > 0 ? '失敗 $failedUploads' : '同步',
+                          onTap: () => context.go('/case/$caseId/export'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: _ToolButton(
+                      icon: Icons.notes_outlined,
+                      label: '結案填寫',
+                      meta: caseModel.siteResult?.label ?? '未填',
+                      onTap: () =>
+                          context.push('/case/${caseModel.id}/notes'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            LedgerSection(
+              title: '缺失概況說明',
+              child: Text(
+                (caseModel.notes?.trim().isNotEmpty ?? false)
+                    ? caseModel.notes!.trim()
+                    : '目前尚未填寫缺失概況說明。',
+                style: TextStyle(
+                  fontSize: 13,
                   height: 1.5,
-                ),
-                decoration: const InputDecoration(
-                  hintText: '輸入備註事項…',
-                  alignLabelWithHint: true,
-                  contentPadding: EdgeInsets.fromLTRB(14, 14, 14, 14),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: _saving ? null : () => _save(context, current),
-                icon: const Icon(Icons.check),
-                label: Text(
-                  _saving ? '儲存中…' : '儲存備註',
-                  style: const TextStyle(fontWeight: FontWeight.w900),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.accent,
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  color: (caseModel.notes?.trim().isNotEmpty ?? false)
+                      ? tokens.textMuted
+                      : tokens.textSubtle,
                 ),
               ),
             ),
@@ -445,138 +327,196 @@ class _CaseNotesScreenState extends ConsumerState<CaseNotesScreen> {
       ),
     );
   }
-
-  Future<void> _save(BuildContext context, CaseModel current) async {
-    if (_saving) return;
-    setState(() => _saving = true);
-    try {
-      final note = _controller.text.trim();
-      await ref
-          .read(firestoreServiceProvider)
-          .updateCase(current.copyWith(notes: note.isEmpty ? null : note));
-      if (context.mounted) context.pop();
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
 }
 
-class _InfoRow extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  const _InfoRow(this.icon, this.text);
+class _CaseInfoGrid extends StatelessWidget {
+  final CaseModel caseModel;
+
+  const _CaseInfoGrid({required this.caseModel});
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 14, color: AppColors.text3),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(fontSize: 13, color: AppColors.text2),
-            ),
+    final tokens = context.appTheme;
+    final items = <(String, String)>[
+      if (caseModel.address?.trim().isNotEmpty ?? false)
+        ('地址', caseModel.address!.trim()),
+      if (caseModel.inspectionDate?.trim().isNotEmpty ?? false)
+        ('巡檢日期', caseModel.inspectionDate!.trim()),
+      if (caseModel.contactPerson?.trim().isNotEmpty ?? false)
+        (
+          '聯絡人',
+          '${caseModel.contactPerson!.trim()} ${caseModel.contactPhone ?? ''}'
+              .trim(),
+        ),
+    ];
+    if (items.isEmpty) {
+      return Text('尚無詳細資訊', style: TextStyle(color: tokens.textSubtle));
+    }
+    return Column(
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 72,
+                child: Text(
+                  items[i].$1,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: tokens.textSubtle,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  items[i].$2,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: tokens.textMuted,
+                  ),
+                ),
+              ),
+            ],
           ),
+          if (i != items.length - 1) ...[
+            const SizedBox(height: 10),
+            Divider(color: tokens.stroke, height: 1),
+            const SizedBox(height: 10),
+          ],
         ],
+      ],
+    );
+  }
+}
+
+class _PrimaryFlowCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String progressLabel;
+  final double? progress;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _PrimaryFlowCard({
+    required this.icon,
+    required this.title,
+    required this.progressLabel,
+    required this.color,
+    required this.onTap,
+    this.progress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          height: 124,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: tokens.panel,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: tokens.stroke),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: color.withValues(alpha: 0.35)),
+                    ),
+                    child: Icon(icon, size: 20, color: color),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: tokens.text,
+                      ),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: tokens.textSubtle),
+                ],
+              ),
+              const Spacer(),
+              if (progress != null) ...[
+                AppProgressBar(progress: progress!, color: color, height: 6),
+                const SizedBox(height: 8),
+              ],
+              Text(
+                '完成 $progressLabel',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                  fontFamily: 'JetBrains Mono',
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-class _CategoryTile extends StatelessWidget {
-  final String icon;
-  final String name;
-  final int done;
-  final int total;
-  final String subtitle;
-  final Color color;
-  final String emptyLabel;
+class _ToolButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String meta;
   final VoidCallback onTap;
 
-  const _CategoryTile({
+  const _ToolButton({
     required this.icon,
-    required this.name,
-    required this.done,
-    required this.total,
-    required this.subtitle,
-    required this.color,
-    this.emptyLabel = '尚未設定',
+    required this.label,
+    required this.meta,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isComplete = total > 0 && done == total;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: isComplete ? color.withValues(alpha: 0.08) : AppColors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: color.withValues(alpha: isComplete ? 0.6 : 0.3),
-            width: isComplete ? 1.5 : 1,
+    final tokens = context.appTheme;
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: tokens.textMuted),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: TextStyle(color: tokens.text, fontWeight: FontWeight.w900),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(icon, style: const TextStyle(fontSize: 26)),
-                const Spacer(),
-                if (isComplete)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      '✓',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        color: color,
-                        fontFamily: 'JetBrains Mono',
-                      ),
-                    ),
-                  ),
-              ],
+          const SizedBox(height: 4),
+          Text(
+            meta,
+            style: TextStyle(
+              fontSize: 11,
+              color: tokens.textSubtle,
+              fontFamily: 'JetBrains Mono',
             ),
-            const SizedBox(height: 8),
-            Text(
-              name,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w900,
-                color: AppColors.text,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: const TextStyle(fontSize: 10, color: AppColors.text3),
-            ),
-            const SizedBox(height: 6),
-            if (total > 0)
-              ProgressRow(done: done, total: total, color: color, height: 4)
-            else
-              Text(
-                emptyLabel,
-                style: TextStyle(fontSize: 11, color: AppColors.text3),
-              ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -595,68 +535,431 @@ class _UploadStatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    final tone = failed > 0 ? tokens.danger : tokens.info;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: failed > 0
-              ? AppColors.red.withValues(alpha: 0.35)
-              : AppColors.border,
-        ),
+        color: tone.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tone.withValues(alpha: 0.28)),
       ),
       child: Row(
         children: [
           Icon(
             failed > 0 ? Icons.error_outline : Icons.cloud_upload_outlined,
             size: 16,
-            color: failed > 0 ? AppColors.red : AppColors.accent,
+            color: tone,
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              failed > 0 ? '上傳失敗 $failed 張，待傳 $pending 張' : '待上傳 $pending 張',
+              failed > 0 ? '上傳失敗 $failed 張，待同步 $pending 張' : '待同步 $pending 張',
               style: TextStyle(
                 fontSize: 12,
-                color: failed > 0 ? AppColors.red : AppColors.text2,
+                color: tone,
                 fontFamily: 'JetBrains Mono',
+                fontWeight: FontWeight.w800,
               ),
             ),
           ),
           if (failed > 0)
-            TextButton(
-              onPressed: onRetry,
-              child: const Text(
-                '重試',
-                style: TextStyle(
-                  color: AppColors.red,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
+            TextButton(onPressed: onRetry, child: const Text('重試')),
         ],
       ),
     );
   }
 }
 
-class _CaseAtmosphereBackground extends StatelessWidget {
-  const _CaseAtmosphereBackground();
+class CaseNotesScreen extends ConsumerStatefulWidget {
+  final String caseId;
+
+  const CaseNotesScreen({super.key, required this.caseId});
+
+  @override
+  ConsumerState<CaseNotesScreen> createState() => _CaseNotesScreenState();
+}
+
+class _CaseNotesScreenState extends ConsumerState<CaseNotesScreen> {
+  static const _defectSummaryMarker = '【缺失概況說明】';
+  final _controller = TextEditingController();
+  final _airDefenseCapacityController = TextEditingController();
+  SiteResult? _siteResult;
+  FilingRecommendation? _filingRecommendation;
+  AirDefenseStatus? _airDefenseStatus;
+  ChecklistStatus? _checklistStatus;
+  FilingDrawingStatus? _filingDrawingStatus;
+  bool _initialized = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _airDefenseCapacityController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(0.95, -0.9),
-            radius: 1.05,
-            colors: [Color(0x1A3A2300), Colors.transparent],
+    final tokens = context.appTheme;
+    final cases = ref.watch(casesProvider).valueOrNull ?? const <CaseModel>[];
+    final current = cases.cast<CaseModel?>().firstWhere(
+      (c) => c?.id == widget.caseId,
+      orElse: () => null,
+    );
+    if (current == null) {
+      return Scaffold(
+        backgroundColor: tokens.canvas,
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new),
+            onPressed: () => context.pop(),
           ),
+          title: const Text('備註'),
+          actions: const [AppThemeToggleButton()],
+        ),
+        body: Center(
+          child: Text('案件不存在', style: TextStyle(color: tokens.textMuted)),
+        ),
+      );
+    }
+
+    if (!_initialized) {
+      _initialized = true;
+      final defectPhotos = ref.read(defectPhotosProvider(widget.caseId));
+      _controller.text = _composeClosingNotes(current.notes, defectPhotos);
+      _airDefenseCapacityController.text =
+          current.airDefenseCapacity?.toString() ?? '';
+      _siteResult = current.siteResult;
+      _filingRecommendation = current.filingRecommendation;
+      _airDefenseStatus = current.airDefenseStatus;
+      _checklistStatus = current.checklistStatus;
+      _filingDrawingStatus = current.filingDrawingStatus;
+    }
+
+    return Scaffold(
+      backgroundColor: tokens.canvas,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new),
+          onPressed: () => context.pop(),
+        ),
+        title: const Text('結案填寫'),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => _save(context, current),
+            child: Text(_saving ? '儲存中…' : '儲存'),
+          ),
+          const AppThemeToggleButton(),
+        ],
+      ),
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              current.name,
+              style: TextStyle(
+                fontSize: 13,
+                color: tokens.textMuted,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 10),
+            _FinalQuestionSection(
+              airDefenseStatus: _airDefenseStatus,
+              airDefenseCapacityController: _airDefenseCapacityController,
+              siteResult: _siteResult,
+              filingRecommendation: _filingRecommendation,
+              checklistStatus: _checklistStatus,
+              filingDrawingStatus: _filingDrawingStatus,
+              onAirDefenseChanged: (value) =>
+                  setState(() => _airDefenseStatus = value),
+              onSiteChanged: (value) => setState(() => _siteResult = value),
+              onFilingChanged: (value) =>
+                  setState(() => _filingRecommendation = value),
+              onChecklistChanged: (value) =>
+                  setState(() => _checklistStatus = value),
+              onDrawingChanged: (value) =>
+                  setState(() => _filingDrawingStatus = value),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                autofocus: true,
+                maxLines: null,
+                expands: true,
+                textAlignVertical: TextAlignVertical.top,
+                style: TextStyle(color: tokens.text, fontSize: 15, height: 1.5),
+                decoration: const InputDecoration(
+                  hintText: '輸入缺失概況說明，例如有哪些缺失、各自在什麼位置…',
+                  alignLabelWithHint: true,
+                  contentPadding: EdgeInsets.fromLTRB(14, 14, 14, 14),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _saving ? null : () => _save(context, current),
+                icon: const Icon(Icons.check),
+                label: Text(_saving ? '儲存中…' : '儲存結案內容'),
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+
+  Future<void> _save(BuildContext context, CaseModel current) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final note = _controller.text.trim();
+      await ref
+          .read(firestoreServiceProvider)
+          .updateCase(
+            current.copyWith(
+              notes: note.isEmpty ? null : note,
+              airDefenseStatus: _airDefenseStatus,
+              airDefenseCapacity:
+                  _airDefenseStatus == AirDefenseStatus.requiresInspection
+                  ? int.tryParse(_airDefenseCapacityController.text.trim())
+                  : null,
+              siteResult: _siteResult,
+              filingRecommendation: _filingRecommendation,
+              checklistStatus: _checklistStatus,
+              filingDrawingStatus: _filingDrawingStatus,
+            ),
+          );
+      if (context.mounted) context.pop();
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  String _composeClosingNotes(String? rawNotes, List<DefectPhoto> photos) {
+    final summary = _buildDefectSummary(photos);
+    final original = rawNotes?.trim() ?? '';
+    final markerIndex = original.indexOf(_defectSummaryMarker);
+    final manualPrefix = markerIndex >= 0
+        ? original.substring(0, markerIndex).trimRight()
+        : original;
+
+    if (summary.isEmpty) {
+      return manualPrefix.trim();
+    }
+
+    if (manualPrefix.isEmpty) {
+      return summary;
+    }
+
+    return '$manualPrefix\n\n$summary';
+  }
+
+  String _buildDefectSummary(List<DefectPhoto> photos) {
+    if (photos.isEmpty) return '';
+
+    final grouped = <String, Map<String, Map<String, List<DefectPhoto>>>>{};
+    for (final photo in photos) {
+      final byCategory = grouped.putIfAbsent(photo.category, () {
+        return <String, Map<String, List<DefectPhoto>>>{};
+      });
+      final bySubCategory = byCategory.putIfAbsent(photo.subCategory, () {
+        return <String, List<DefectPhoto>>{};
+      });
+      final buildingKey = _buildingLabel(photo);
+      bySubCategory.putIfAbsent(buildingKey, () => <DefectPhoto>[]).add(photo);
+    }
+
+    final lines = <String>[_defectSummaryMarker];
+    final categoryKeys = grouped.keys.toList()..sort();
+    for (final category in categoryKeys) {
+      lines.add('- $category');
+      final subCategoryMap = grouped[category]!;
+      final subKeys = subCategoryMap.keys.toList()..sort();
+      for (final subCategory in subKeys) {
+        lines.add('- - $subCategory');
+        final buildingMap = subCategoryMap[subCategory]!;
+        final buildingKeys = buildingMap.keys.toList()..sort();
+        for (final building in buildingKeys) {
+          lines.add('- - - $building');
+          final seenLocations = <String>{};
+          final items = buildingMap[building]!
+            ..sort((a, b) => a.index.compareTo(b.index));
+          for (final photo in items) {
+            final location = _formatDefectLocation(photo);
+            if (!seenLocations.add(location)) continue;
+            lines.add('- - - - $location');
+          }
+        }
+      }
+    }
+    return lines.join('\n');
+  }
+
+  String _buildingLabel(DefectPhoto photo) {
+    final building = photo.building?.trim() ?? '';
+    if (building.isEmpty) return '未指定棟別';
+    return building.endsWith('棟') ? building : '$building棟';
+  }
+
+  String _formatDefectLocation(DefectPhoto photo) {
+    final parts = <String>[
+      if (photo.stair?.trim().isNotEmpty == true) photo.stair!.trim(),
+      if (photo.floor?.trim().isNotEmpty == true) photo.floor!.trim(),
+      if (photo.space?.trim().isNotEmpty == true) photo.space!.trim(),
+    ];
+    if (parts.isEmpty) return '未標記位置';
+    return parts.join(' / ');
+  }
+}
+
+class _FinalQuestionSection extends StatelessWidget {
+  final AirDefenseStatus? airDefenseStatus;
+  final TextEditingController airDefenseCapacityController;
+  final SiteResult? siteResult;
+  final FilingRecommendation? filingRecommendation;
+  final ChecklistStatus? checklistStatus;
+  final FilingDrawingStatus? filingDrawingStatus;
+  final ValueChanged<AirDefenseStatus> onAirDefenseChanged;
+  final ValueChanged<SiteResult> onSiteChanged;
+  final ValueChanged<FilingRecommendation> onFilingChanged;
+  final ValueChanged<ChecklistStatus> onChecklistChanged;
+  final ValueChanged<FilingDrawingStatus> onDrawingChanged;
+
+  const _FinalQuestionSection({
+    required this.airDefenseStatus,
+    required this.airDefenseCapacityController,
+    required this.siteResult,
+    required this.filingRecommendation,
+    required this.checklistStatus,
+    required this.filingDrawingStatus,
+    required this.onAirDefenseChanged,
+    required this.onSiteChanged,
+    required this.onFilingChanged,
+    required this.onChecklistChanged,
+    required this.onDrawingChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '結案欄位',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            color: tokens.textMuted,
+          ),
+        ),
+        const SizedBox(height: 10),
+        _QuestionRow<AirDefenseStatus>(
+          label: '防空避難室',
+          options: AirDefenseStatus.values,
+          selected: airDefenseStatus,
+          labelBuilder: (value) => value.label,
+          onSelected: onAirDefenseChanged,
+        ),
+        if (airDefenseStatus == AirDefenseStatus.requiresInspection) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: airDefenseCapacityController,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: '列管人數',
+              hintText: '輸入人數',
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        _QuestionRow<SiteResult>(
+          label: '現場結果',
+          options: SiteResult.values,
+          selected: siteResult,
+          labelBuilder: (value) => value.label,
+          onSelected: onSiteChanged,
+        ),
+        const SizedBox(height: 10),
+        _QuestionRow<FilingRecommendation>(
+          label: '申報結果建議',
+          options: FilingRecommendation.values,
+          selected: filingRecommendation,
+          labelBuilder: (value) => value.label,
+          onSelected: onFilingChanged,
+        ),
+        const SizedBox(height: 10),
+        _QuestionRow<ChecklistStatus>(
+          label: '檢查書表',
+          options: ChecklistStatus.values,
+          selected: checklistStatus,
+          labelBuilder: (value) => value.label,
+          onSelected: onChecklistChanged,
+        ),
+        const SizedBox(height: 10),
+        _QuestionRow<FilingDrawingStatus>(
+          label: '申報圖面',
+          options: FilingDrawingStatus.values,
+          selected: filingDrawingStatus,
+          labelBuilder: (value) => value.label,
+          onSelected: onDrawingChanged,
+        ),
+      ],
+    );
+  }
+}
+
+class _QuestionRow<T> extends StatelessWidget {
+  final String label;
+  final List<T> options;
+  final T? selected;
+  final String Function(T value) labelBuilder;
+  final ValueChanged<T> onSelected;
+
+  const _QuestionRow({
+    required this.label,
+    required this.options,
+    required this.selected,
+    required this.labelBuilder,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: tokens.textSubtle,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: options.map((value) {
+            final isSelected = selected == value;
+            return ChoiceChip(
+              label: Text(labelBuilder(value)),
+              selected: isSelected,
+              onSelected: (_) => onSelected(value),
+            );
+          }).toList(),
+        ),
+      ],
     );
   }
 }

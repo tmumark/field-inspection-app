@@ -7,16 +7,20 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../../core/constants/colors.dart';
 import '../../../core/constants/defects.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/services/upload_queue.dart';
 import '../../../core/utils/file_naming.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../models/defect_photo.dart';
+import '../../../providers/app_theme_provider.dart';
 import '../../../providers/defect_provider.dart';
 import '../../../providers/stair_provider.dart';
 import '../../../providers/upload_provider.dart';
+import '../../../widgets/app_handedness_toggle_button.dart';
+import '../../../widgets/app_theme_toggle_button.dart';
 import '../../../widgets/capture_action_panel.dart';
+import '../../../widgets/control_dock.dart';
 import '../../../widgets/label_panel.dart';
 import 'defect_markup_screen.dart';
 
@@ -34,6 +38,12 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
   StreamSubscription<UploadTask>? _uploadCompletedSub;
   final Map<String, GlobalKey> _subSectionKeys = {};
   String _subKeyForCategory = '';
+  String _currentStairContext = '';
+  String _prefilledBuildingContext = '';
+  String _prefilledFloorContext = '';
+  String _prefilledSpaceContext = '';
+  String _locationEntrySource = '';
+  bool _enteredFromLocationFlow = false;
 
   // ── 目前拍攝 context ──────────────────────────────────────────────
   late String _category;
@@ -65,7 +75,17 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
     // 從列表頁帶入的 context
     final cat = ref.read(pendingDefectCategoryProvider);
     final sub = ref.read(pendingDefectSubCategoryProvider);
+    final pendingLocation = ref.read(pendingDefectLocationProvider);
     final editFilename = ref.read(pendingEditFilenameProvider);
+
+    if (pendingLocation != null) {
+      _enteredFromLocationFlow = true;
+      _prefilledBuildingContext = pendingLocation.building.trim();
+      _currentStairContext = pendingLocation.stair.trim();
+      _prefilledFloorContext = pendingLocation.floor.trim();
+      _prefilledSpaceContext = pendingLocation.space.trim();
+      _locationEntrySource = pendingLocation.source.trim();
+    }
 
     // 預設值（若沒有帶入則使用第一個類別）
     _category = cat ?? kDefectCategories.first.name;
@@ -75,6 +95,7 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
       // 清除 providers（已讀入 local state）
       ref.read(pendingDefectCategoryProvider.notifier).state = null;
       ref.read(pendingDefectSubCategoryProvider.notifier).state = null;
+      ref.read(pendingDefectLocationProvider.notifier).state = null;
 
       if (!mounted) return;
 
@@ -90,9 +111,11 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
           setState(() {
             _editingPhoto = photo;
             _pendingUri = photo.uri;
+            _currentStairContext = photo.stair?.trim() ?? '';
+            _enteredFromLocationFlow = false;
           });
         }
-      } else if (cat != null) {
+      } else if (cat != null || pendingLocation != null) {
         // 從列表頁帶入 context → 自動觸發相機
         _pickSource();
       }
@@ -186,7 +209,73 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
       _subCategory = photo.subCategory;
       _editingPhoto = photo;
       _pendingUri = photo.uri;
+      _currentStairContext = photo.stair?.trim() ?? '';
+      _enteredFromLocationFlow = false;
     });
+  }
+
+  String get _backRoute => _enteredFromLocationFlow
+      ? (_locationEntrySource == 'matrix'
+            ? '/case/${widget.caseId}/location-matrix'
+            : '/case/${widget.caseId}/stair-check')
+      : '/case/${widget.caseId}/defect';
+
+  String _effectiveBuilding(String currentBuilding) {
+    if (_editingPhoto == null && _enteredFromLocationFlow) {
+      return _prefilledBuildingContext;
+    }
+    return currentBuilding;
+  }
+
+  String _effectiveFloor(String currentFloor) {
+    if (_editingPhoto == null && _enteredFromLocationFlow) {
+      return _prefilledFloorContext;
+    }
+    return currentFloor;
+  }
+
+  Future<void> _switchToStairCapture() async {
+    final stairs = ref.read(stairsProvider(widget.caseId));
+    if (stairs.isEmpty) {
+      _showInlineMessage('尚未建立樓梯結構，先建立後才能快速切換樓梯拍攝');
+      return;
+    }
+
+    final currentBuilding = _effectiveBuilding(
+      ref.read(currentDefectBuildingProvider(widget.caseId)),
+    ).trim();
+    final targetBuilding = (_editingPhoto?.building ?? currentBuilding).trim();
+    final targetStair = (_editingPhoto?.stair ?? _currentStairContext).trim();
+    final editedFloor = (_editingPhoto?.floor ?? '').trim();
+    final rawFloor = editedFloor.isNotEmpty
+        ? floorDisplayToRaw(editedFloor)
+        : _effectiveFloor(
+            ref.read(currentDefectFloorProvider(widget.caseId)),
+          ).trim();
+    final targetFloor = rawFloor.isEmpty ? '' : floorDisplay(rawFloor);
+
+    if (targetBuilding.isNotEmpty) {
+      ref
+          .read(currentStairBuildingProvider(widget.caseId).notifier)
+          .setBuilding(targetBuilding);
+    }
+    ref.read(selectedStairProvider(widget.caseId).notifier).state =
+        targetStair.isEmpty ? null : '$targetBuilding||$targetStair';
+    ref.read(pendingStairFloorProvider(widget.caseId).notifier).state =
+        targetFloor.isEmpty ? null : targetFloor;
+
+    await context.push('/case/${widget.caseId}/stair-check?return=defect');
+  }
+
+  Future<void> _openStructureSetup() async {
+    await context.push('/case/${widget.caseId}/stair-setup');
+  }
+
+  void _showInlineMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   // ── LabelPanel callbacks ──────────────────────────────────────────
@@ -201,6 +290,11 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
   ) {
     final notifier = ref.read(defectPhotosProvider(widget.caseId).notifier);
     final buildingValue = building.trim().isNotEmpty ? building.trim() : null;
+    final stairValue = _editingPhoto?.stair?.trim().isNotEmpty == true
+        ? _editingPhoto!.stair!.trim()
+        : (_currentStairContext.trim().isNotEmpty
+              ? _currentStairContext.trim()
+              : null);
     final floorValue = floor.isNotEmpty ? floorDisplay(floor) : null;
     final spaceValue = space.isNotEmpty ? space : null;
     final descriptionValue = description.isNotEmpty ? description : null;
@@ -237,6 +331,7 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
           current.category != category ||
           current.subCategory != subCategory ||
           (current.building ?? '') != (buildingValue ?? '') ||
+          (current.stair ?? '') != (stairValue ?? '') ||
           (current.floor ?? '') != (floorValue ?? '') ||
           (current.space ?? '') != (spaceValue ?? '') ||
           (current.description ?? '') != (descriptionValue ?? '') ||
@@ -250,6 +345,7 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
         newCategory: category,
         newSubCategory: subCategory,
         newBuilding: buildingValue,
+        newStair: stairValue,
         newFloor: floorValue,
         newSpace: spaceValue,
         newDescription: descriptionValue,
@@ -265,6 +361,7 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
           category: category,
           subCategory: subCategory,
           building: buildingValue,
+          stair: stairValue,
           floor: floorValue,
           space: spaceValue,
           description: descriptionValue,
@@ -289,6 +386,7 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
         category: category,
         subCategory: subCategory,
         building: buildingValue,
+        stair: stairValue,
         floor: floorValue,
         space: spaceValue,
         description: descriptionValue,
@@ -342,43 +440,68 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
   Future<void> _confirmSkipAndSave(String category, String subCategory) async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
-          '暫存未標記',
-          style: TextStyle(color: AppColors.text, fontWeight: FontWeight.w900),
-        ),
-        content: const Text(
-          '這張照片會先存成未標記，之後可在缺失列表點 ✏️ 補上棟別、樓層與空間。要先暫存嗎？',
-          style: TextStyle(color: AppColors.text2),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('返回標記', style: TextStyle(color: AppColors.text2)),
+      builder: (_) {
+        final tokens = context.appTheme;
+        return AlertDialog(
+          backgroundColor: tokens.panel,
+          title: Text(
+            '暫存未標記',
+            style: TextStyle(color: tokens.text, fontWeight: FontWeight.w900),
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text(
-              '暫存',
-              style: TextStyle(
-                color: AppColors.accent,
-                fontWeight: FontWeight.w900,
+          content: Text(
+            '這張照片會先存成未標記，之後可在缺失列表點 ✏️ 補上棟別、樓層與空間。要先暫存嗎？',
+            style: TextStyle(color: tokens.textMuted),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text('返回標記', style: TextStyle(color: tokens.textMuted)),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(
+                '暫存',
+                style: TextStyle(
+                  color: tokens.accent,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
     if (confirm != true || !mounted || _pendingUri == null) return;
 
     final notifier = ref.read(defectPhotosProvider(widget.caseId).notifier);
     final idx = notifier.nextIndexForCategory(category);
-    final filename = buildDefectFilename(idx, subCategory, null, null);
+    final currentBuilding = _effectiveBuilding(
+      ref.read(currentDefectBuildingProvider(widget.caseId)),
+    );
+    final currentFloor = _effectiveFloor(
+      ref.read(currentDefectFloorProvider(widget.caseId)),
+    );
+    final shouldKeepLocation = _enteredFromLocationFlow;
+    final filename = buildDefectFilename(
+      idx,
+      subCategory,
+      shouldKeepLocation ? currentFloor : null,
+      null,
+      building: shouldKeepLocation ? currentBuilding : null,
+    );
     final photo = DefectPhoto(
       index: idx,
       category: category,
       subCategory: subCategory,
+      building: shouldKeepLocation && currentBuilding.trim().isNotEmpty
+          ? currentBuilding.trim()
+          : null,
+      stair: shouldKeepLocation && _currentStairContext.trim().isNotEmpty
+          ? _currentStairContext.trim()
+          : null,
+      floor: shouldKeepLocation && currentFloor.trim().isNotEmpty
+          ? floorDisplay(currentFloor)
+          : null,
       filename: filename,
       uri: _pendingUri!,
     );
@@ -520,22 +643,28 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
   // ── 換類別：返回缺失列表（old-prototype 風格：換› 直接返回）──────
 
   void _goBackToDefectList() {
-    context.go('/case/${widget.caseId}/defect');
+    context.go(_backRoute);
   }
 
   // ── Build ─────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     final photos = ref.watch(defectPhotosProvider(widget.caseId));
     final currentBuilding = ref.watch(
       currentDefectBuildingProvider(widget.caseId),
     );
     final currentFloor = ref.watch(currentDefectFloorProvider(widget.caseId));
+    final panelBuilding = _effectiveBuilding(currentBuilding);
+    final panelFloor = _effectiveFloor(currentFloor);
     final recentBuildings = ref.watch(recentBuildingsProvider(widget.caseId));
     final recentSpaces = ref.watch(recentSpacesProvider(widget.caseId));
     final pinnedSpaces = ref.watch(pinnedSpacesProvider(widget.caseId));
     final stairs = ref.watch(stairsProvider(widget.caseId));
+    final handedness = ref.watch(appHandednessProvider);
+    final preferPrimaryOnLeft = handedness == AppHandedness.left;
+    final hasStairStructure = stairs.isNotEmpty;
     final maxStairFloor = stairs.isEmpty
         ? null
         : stairs.map((s) => s.top).fold<int>(1, (m, top) => top > m ? top : m);
@@ -574,40 +703,78 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
         _editingPhoto?.index ?? (nextIndexByCategory[_category] ?? 1);
 
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: tokens.canvas,
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new),
-          onPressed: _panelOpen
-              ? null
-              : () => context.go('/case/${widget.caseId}/defect'),
+          onPressed: _panelOpen ? null : () => context.go(_backRoute),
         ),
         title: const Text(
           '缺失拍攝',
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
         ),
+        actions: [
+          TextButton.icon(
+            onPressed: _openStructureSetup,
+            icon: const Icon(Icons.account_tree_outlined, size: 18),
+            label: const Text(
+              '結構',
+              style: TextStyle(fontWeight: FontWeight.w900),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: hasStairStructure ? _switchToStairCapture : null,
+            icon: const Icon(Icons.stairs_outlined, size: 18),
+            label: const Text(
+              '樓梯',
+              style: TextStyle(fontWeight: FontWeight.w900),
+            ),
+          ),
+          const AppHandednessToggleButton(padding: EdgeInsets.only(right: 4)),
+          const AppThemeToggleButton(),
+        ],
       ),
+      bottomNavigationBar: _panelOpen
+          ? null
+          : BottomActionDock(
+              label: '操作',
+              child: CaptureActionPanel(
+                shootLabel: '拍攝',
+                accentColor: tokens.accent,
+                preferPrimaryOnLeft: preferPrimaryOnLeft,
+                onShoot: () => _pick(ImageSource.camera),
+                onGallery: () => _pick(ImageSource.gallery),
+                onDone: () => context.go(_backRoute),
+                onCancel: () => context.go(_backRoute),
+              ),
+            ),
       body: Stack(
         children: [
           // ── 主要內容 ────────────────────────────────────────────
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Context bar：目前 category / subCategory + 換› 按鈕
-              _ContextBar(
-                category: _category,
-                subCategory: _subCategory,
-                enabled: !_panelOpen,
-                onSwitch: _goBackToDefectList,
-              ),
-
-              // 快速切換子類別 chips（末尾有「＋換類別」返回列表）
-              _QuickSwitchRow(
-                catData: catData,
-                activeSubCategory: _subCategory,
-                enabled: !_panelOpen,
-                onSelect: _focusSubCategory,
-                onSwitchCategory: _goBackToDefectList,
+              TopFunctionDock(
+                label: '功能',
+                child: Column(
+                  children: [
+                    _ContextBar(
+                      category: _category,
+                      subCategory: _subCategory,
+                      enabled: !_panelOpen && !_enteredFromLocationFlow,
+                      onSwitch: _goBackToDefectList,
+                    ),
+                    const SizedBox(height: 8),
+                    _QuickSwitchRow(
+                      catData: catData,
+                      activeSubCategory: _subCategory,
+                      enabled: !_panelOpen,
+                      showSwitchCategory: !_enteredFromLocationFlow,
+                      onSelect: _focusSubCategory,
+                      onSwitchCategory: _goBackToDefectList,
+                    ),
+                  ],
+                ),
               ),
 
               Expanded(
@@ -621,25 +788,6 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
                   failedPaths: failedPaths,
                   uploadingProgressByPath: uploadingProgress,
                   onPhotoTap: _openEditPanel,
-                ),
-              ),
-
-              // 拍攝按鈕區
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-                child: CaptureActionPanel(
-                  shootLabel: '拍攝',
-                  accentColor: AppColors.accent,
-                  onShoot: _panelOpen ? null : () => _pick(ImageSource.camera),
-                  onGallery: _panelOpen
-                      ? null
-                      : () => _pick(ImageSource.gallery),
-                  onDone: _panelOpen
-                      ? null
-                      : () => context.go('/case/${widget.caseId}/defect'),
-                  onCancel: _panelOpen
-                      ? null
-                      : () => context.go('/case/${widget.caseId}/defect'),
                 ),
               ),
             ],
@@ -660,8 +808,11 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
               bottom: 0,
               child: LabelPanel(
                 key: ValueKey(_editingPhoto?.filename ?? 'new_panel'),
-                currentBuilding: currentBuilding,
-                currentFloor: currentFloor,
+                currentBuilding: panelBuilding,
+                currentStair: _editingPhoto?.stair ?? _currentStairContext,
+                currentFloor: panelFloor,
+                currentSpace: _editingPhoto?.space ?? _prefilledSpaceContext,
+                lockLocation: _editingPhoto == null && _enteredFromLocationFlow,
                 recentBuildings: recentBuildings,
                 recentSpaces: recentSpaces,
                 pinnedSpaces: pinnedSpaces,
@@ -688,6 +839,7 @@ class _DefectShootScreenState extends ConsumerState<DefectShootScreen> {
                 onAnnotate: _openMarkupEditor,
                 onRetake: _editingPhoto != null ? _retakePhoto : null,
                 onDelete: _editingPhoto != null ? _deletePhoto : null,
+                preferPrimaryOnLeft: preferPrimaryOnLeft,
               ),
             ),
         ],
@@ -713,62 +865,74 @@ class _ContextBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: AppColors.surface,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    final tokens = context.appTheme;
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: AppColors.red.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(7),
-              border: Border.all(color: AppColors.red.withValues(alpha: 0.3)),
+              color: tokens.panelRaised,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: tokens.stroke),
             ),
-            child: Text(
-              '$category › $subCategory',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppColors.red,
-              ),
-            ),
-          ),
-          const Spacer(),
-          GestureDetector(
-            onTap: enabled ? onSwitch : null,
-            child: Opacity(
-              opacity: enabled ? 1.0 : 0.35,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
+            child: Row(
+              children: [
+                Container(
+                  width: 3,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: tokens.accent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
-                decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '換',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.text2,
-                        fontWeight: FontWeight.w700,
-                      ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '$category / $subCategory',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: tokens.text,
                     ),
-                    SizedBox(width: 2),
-                    Icon(Icons.chevron_right, size: 14, color: AppColors.text2),
-                  ],
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        GestureDetector(
+          onTap: enabled ? onSwitch : null,
+          child: Opacity(
+            opacity: enabled ? 1.0 : 0.35,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: tokens.panelRaised,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: tokens.stroke),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '切換',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: tokens.textMuted,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(Icons.chevron_right, size: 14, color: tokens.textMuted),
+                ],
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -779,6 +943,7 @@ class _QuickSwitchRow extends StatelessWidget {
   final DefectCategory catData;
   final String activeSubCategory;
   final bool enabled;
+  final bool showSwitchCategory;
   final void Function(String sub) onSelect;
   final VoidCallback onSwitchCategory; // ＋換類別 → 返回缺失列表
 
@@ -786,83 +951,73 @@ class _QuickSwitchRow extends StatelessWidget {
     required this.catData,
     required this.activeSubCategory,
     required this.enabled,
+    this.showSwitchCategory = true,
     required this.onSelect,
     required this.onSwitchCategory,
   });
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     // 子類別 chips + 末尾一個「＋換類別」chip
-    final totalCount = catData.subCategories.length + 1;
-    return Container(
-      color: AppColors.surface.withValues(alpha: 0.7),
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-      child: SizedBox(
-        height: 32,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: totalCount,
-          separatorBuilder: (_, index) => const SizedBox(width: 7),
-          itemBuilder: (ctx, i) {
-            // 最後一格：＋換類別
-            if (i == catData.subCategories.length) {
-              return GestureDetector(
-                onTap: enabled ? onSwitchCategory : null,
-                child: Opacity(
-                  opacity: enabled ? 1.0 : 0.4,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface2,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: AppColors.border,
-                        style: BorderStyle.solid,
-                      ),
-                    ),
-                    child: const Text(
-                      '＋換類別',
-                      style: TextStyle(fontSize: 12, color: AppColors.text3),
-                    ),
-                  ),
-                ),
-              );
-            }
-            final sub = catData.subCategories[i];
-            final isActive = activeSubCategory == sub;
+    final totalCount =
+        catData.subCategories.length + (showSwitchCategory ? 1 : 0);
+    return SizedBox(
+      height: 32,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: totalCount,
+        separatorBuilder: (_, index) => const SizedBox(width: 7),
+        itemBuilder: (ctx, i) {
+          if (showSwitchCategory && i == catData.subCategories.length) {
             return GestureDetector(
-              onTap: enabled ? () => onSelect(sub) : null,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: isActive
-                      ? AppColors.red.withValues(alpha: 0.15)
-                      : AppColors.surface2,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isActive ? AppColors.red : AppColors.border,
-                    width: isActive ? 1.5 : 1,
+              onTap: enabled ? onSwitchCategory : null,
+              child: Opacity(
+                opacity: enabled ? 1.0 : 0.4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
                   ),
-                ),
-                child: Text(
-                  sub,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: isActive ? FontWeight.w700 : FontWeight.normal,
-                    color: isActive ? AppColors.red : AppColors.text2,
+                  decoration: BoxDecoration(
+                    color: tokens.panelRaised,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: tokens.stroke),
+                  ),
+                  child: Text(
+                    '切類別',
+                    style: TextStyle(fontSize: 12, color: tokens.textSubtle),
                   ),
                 ),
               ),
             );
-          },
-        ),
+          }
+          final sub = catData.subCategories[i];
+          final isActive = activeSubCategory == sub;
+          return GestureDetector(
+            onTap: enabled ? () => onSelect(sub) : null,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: isActive ? tokens.tableCellIssue : tokens.panelRaised,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: isActive ? tokens.danger : tokens.stroke,
+                  width: isActive ? 1.5 : 1,
+                ),
+              ),
+              child: Text(
+                sub,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isActive ? FontWeight.w700 : FontWeight.normal,
+                  color: isActive ? tokens.danger : tokens.textMuted,
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -893,13 +1048,14 @@ class _GroupedSubAlbumSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     if (photos.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Text(
             '尚無照片，先拍一張後會依子項目分組顯示',
-            style: TextStyle(fontSize: 13, color: AppColors.text3),
+            style: TextStyle(fontSize: 13, color: tokens.textSubtle),
             textAlign: TextAlign.center,
           ),
         ),
@@ -937,18 +1093,18 @@ class _GroupedSubAlbumSection extends StatelessWidget {
                     children: [
                       Text(
                         sub,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: AppColors.text2,
+                          color: tokens.textMuted,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(width: 6),
                       Text(
                         '${subPhotos.length}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
-                          color: AppColors.text3,
+                          color: tokens.textSubtle,
                           fontFamily: 'JetBrains Mono',
                         ),
                       ),
@@ -960,13 +1116,16 @@ class _GroupedSubAlbumSection extends StatelessWidget {
                       width: double.infinity,
                       padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
                       decoration: BoxDecoration(
-                        color: AppColors.surface,
+                        color: tokens.panel,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: tokens.stroke),
                       ),
-                      child: const Text(
+                      child: Text(
                         '尚無照片',
-                        style: TextStyle(fontSize: 12, color: AppColors.text3),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: tokens.textSubtle,
+                        ),
                       ),
                     )
                   else
@@ -1023,6 +1182,7 @@ class _DefectPhotoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     final status = isFailed
         ? '失敗'
         : uploadProgress != null
@@ -1031,10 +1191,10 @@ class _DefectPhotoCard extends StatelessWidget {
         ? '待傳'
         : null;
     final statusColor = isFailed
-        ? AppColors.red
+        ? tokens.danger
         : uploadProgress != null
-        ? AppColors.accent
-        : AppColors.text2;
+        ? tokens.accent
+        : tokens.textMuted;
 
     return GestureDetector(
       onTap: enabled ? onTap : null,
@@ -1042,9 +1202,9 @@ class _DefectPhotoCard extends StatelessWidget {
         opacity: enabled ? 1 : 0.55,
         child: Container(
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: tokens.panel,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: tokens.stroke),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1060,10 +1220,10 @@ class _DefectPhotoCard extends StatelessWidget {
                       File(photo.uri).existsSync()
                           ? Image.file(File(photo.uri), fit: BoxFit.cover)
                           : Container(
-                              color: AppColors.surface2,
-                              child: const Icon(
+                              color: tokens.panelRaised,
+                              child: Icon(
                                 Icons.broken_image,
-                                color: AppColors.text3,
+                                color: tokens.textSubtle,
                                 size: 24,
                               ),
                             ),
@@ -1126,9 +1286,9 @@ class _DefectPhotoCard extends StatelessWidget {
                   photo.filename,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
-                    color: AppColors.text2,
+                    color: tokens.textMuted,
                     fontFamily: 'JetBrains Mono',
                   ),
                 ),
@@ -1148,12 +1308,13 @@ class _SourceSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     return Container(
       margin: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
+        color: tokens.panel,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: tokens.stroke),
       ),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       child: Column(
@@ -1163,7 +1324,7 @@ class _SourceSheet extends StatelessWidget {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: AppColors.border,
+              color: tokens.stroke,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -1179,11 +1340,11 @@ class _SourceSheet extends StatelessWidget {
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.red,
+                    backgroundColor: tokens.danger,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 15),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                 ),
@@ -1198,11 +1359,11 @@ class _SourceSheet extends StatelessWidget {
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
                   ),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.red,
-                    side: const BorderSide(color: AppColors.red),
+                    foregroundColor: tokens.danger,
+                    side: BorderSide(color: tokens.danger),
                     padding: const EdgeInsets.symmetric(vertical: 15),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                 ),

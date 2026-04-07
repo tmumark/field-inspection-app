@@ -51,6 +51,7 @@ class DefectPhotosNotifier extends StateNotifier<List<DefectPhoto>> {
     String? newCategory,
     String? newSubCategory,
     String? newBuilding,
+    String? newStair,
     String? newFloor,
     String? newSpace,
     String? newDescription,
@@ -66,6 +67,7 @@ class DefectPhotosNotifier extends StateNotifier<List<DefectPhoto>> {
             category: newCategory ?? p.category,
             subCategory: newSubCategory ?? p.subCategory,
             building: newBuilding,
+            stair: newStair,
             floor: newFloor,
             space: newSpace,
             description: newDescription,
@@ -101,6 +103,7 @@ class DefectPhotosNotifier extends StateNotifier<List<DefectPhoto>> {
             category: p.category,
             subCategory: p.subCategory,
             building: p.building,
+            stair: p.stair,
             floor: p.floor,
             space: p.space,
             description: p.description,
@@ -456,6 +459,37 @@ final pendingDefectCategoryProvider = StateProvider<String?>((ref) => null);
 
 /// 從缺失列表進入拍攝頁時，預先帶入的子類別名稱
 final pendingDefectSubCategoryProvider = StateProvider<String?>((ref) => null);
+
+class PendingDefectLocation {
+  final String building;
+  final String stair;
+  final String floor;
+  final String space;
+  final String source;
+
+  const PendingDefectLocation({
+    this.building = '',
+    this.stair = '',
+    this.floor = '',
+    this.space = '',
+    this.source = '',
+  });
+
+  String get label {
+    final parts = <String>[
+      if (building.trim().isNotEmpty) building.trim(),
+      if (stair.trim().isNotEmpty) stair.trim(),
+      if (floor.trim().isNotEmpty) floor.trim(),
+      if (space.trim().isNotEmpty) space.trim(),
+    ];
+    return parts.join(' / ');
+  }
+}
+
+/// 從位置先行入口進入缺失拍攝時，預先帶入的位置 context。
+final pendingDefectLocationProvider = StateProvider<PendingDefectLocation?>(
+  (ref) => null,
+);
 
 /// 點縮圖進入 edit mode 時，帶入的 filename（defect-module-guide.md §10.5）
 final pendingEditFilenameProvider = StateProvider<String?>((ref) => null);

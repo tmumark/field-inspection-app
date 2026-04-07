@@ -5,6 +5,7 @@ class DefectPhoto {
   final String category; // 主類別，e.g. '防火門'
   final String subCategory; // 子類別，e.g. '門弓器損壞'
   final String? building; // 棟別，e.g. 'A棟'
+  final String? stair; // 樓梯名稱，e.g. 'A梯'
   final String? floor; // 顯示用樓層，e.g. '2F'（已經過 floorDisplay）
   final String? space; // 空間說明，e.g. '西側'
   final String? description; // 缺失文字說明
@@ -19,6 +20,7 @@ class DefectPhoto {
     required this.category,
     required this.subCategory,
     this.building,
+    this.stair,
     this.floor,
     this.space,
     this.description,
@@ -34,6 +36,7 @@ class DefectPhoto {
     String? category,
     String? subCategory,
     String? building,
+    String? stair,
     String? floor,
     String? space,
     String? description,
@@ -47,6 +50,7 @@ class DefectPhoto {
     category: category ?? this.category,
     subCategory: subCategory ?? this.subCategory,
     building: building ?? this.building,
+    stair: stair ?? this.stair,
     floor: floor ?? this.floor,
     space: space ?? this.space,
     description: description ?? this.description,
@@ -62,6 +66,7 @@ class DefectPhoto {
     'category': category,
     'subCategory': subCategory,
     if (building != null) 'building': building,
+    if (stair != null) 'stair': stair,
     if (floor != null) 'floor': floor,
     if (space != null) 'space': space,
     if (description != null) 'description': description,
@@ -77,6 +82,7 @@ class DefectPhoto {
     category: m['category'] as String,
     subCategory: m['subCategory'] as String,
     building: m['building'] as String?,
+    stair: m['stair'] as String?,
     floor: m['floor'] as String?,
     space: m['space'] as String?,
     description: m['description'] as String?,

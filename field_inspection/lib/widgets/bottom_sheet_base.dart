@@ -1,7 +1,7 @@
 // Phase 1 — Reusable bottom sheet base widget (CLAUDE.md §13)
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import '../core/constants/colors.dart';
+import '../core/theme/app_theme.dart';
 
 /// 標準 bottom sheet，帶 handle bar 和滑入動畫
 class BottomSheetBase extends StatelessWidget {
@@ -20,18 +20,16 @@ class BottomSheetBase extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     return Container(
       constraints: BoxConstraints(
         maxHeight: maxHeight ?? MediaQuery.of(context).size.height * 0.88,
       ),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        color: tokens.panel,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
         border: Border(
-          top: BorderSide(
-            color: borderTopColor ?? AppColors.border,
-            width: 1,
-          ),
+          top: BorderSide(color: borderTopColor ?? tokens.stroke, width: 1),
         ),
       ),
       child: Column(
@@ -44,7 +42,7 @@ class BottomSheetBase extends StatelessWidget {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: AppColors.border,
+                color: tokens.stroke,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -58,11 +56,11 @@ class BottomSheetBase extends StatelessWidget {
         ],
       ),
     ).animate().slideY(
-          begin: 1,
-          end: 0,
-          duration: 300.ms,
-          curve: const Cubic(0.25, 0.8, 0.25, 1),
-        );
+      begin: 1,
+      end: 0,
+      duration: 300.ms,
+      curve: const Cubic(0.25, 0.8, 0.25, 1),
+    );
   }
 
   /// Show this sheet as a modal bottom sheet
@@ -77,10 +75,8 @@ class BottomSheetBase extends StatelessWidget {
       isScrollControlled: true,
       isDismissible: isDismissible,
       backgroundColor: Colors.transparent,
-      builder: (_) => BottomSheetBase(
-        borderTopColor: borderTopColor,
-        child: child,
-      ),
+      builder: (_) =>
+          BottomSheetBase(borderTopColor: borderTopColor, child: child),
     );
   }
 }

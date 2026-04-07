@@ -1,6 +1,6 @@
 // Phase 1 — Progress bar widget
 import 'package:flutter/material.dart';
-import '../core/constants/colors.dart';
+import '../core/theme/app_theme.dart';
 
 class AppProgressBar extends StatelessWidget {
   final double progress; // 0.0 ~ 1.0
@@ -18,7 +18,8 @@ class AppProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final barColor = color ?? AppColors.green;
+    final tokens = context.appTheme;
+    final barColor = color ?? tokens.success;
     final clamped = progress.clamp(0.0, 1.0);
 
     return Column(
@@ -26,23 +27,14 @@ class AppProgressBar extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (label != null) ...[
-          Text(
-            label!,
-            style: const TextStyle(
-              fontSize: 11,
-              color: AppColors.text2,
-            ),
-          ),
+          Text(label!, style: TextStyle(fontSize: 11, color: tokens.textMuted)),
           const SizedBox(height: 4),
         ],
         ClipRRect(
           borderRadius: BorderRadius.circular(height / 2),
           child: Stack(
             children: [
-              Container(
-                height: height,
-                color: AppColors.surface2,
-              ),
+              Container(height: height, color: tokens.panelRaised),
               AnimatedFractionallySizedBox(
                 duration: const Duration(milliseconds: 400),
                 widthFactor: clamped,
@@ -79,13 +71,18 @@ class ProgressRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     final progress = total == 0 ? 0.0 : done / total;
-    final barColor = color ?? AppColors.green;
+    final barColor = color ?? tokens.success;
 
     return Row(
       children: [
         Expanded(
-          child: AppProgressBar(progress: progress, color: barColor, height: height),
+          child: AppProgressBar(
+            progress: progress,
+            color: barColor,
+            height: height,
+          ),
         ),
         const SizedBox(width: 10),
         Text(
